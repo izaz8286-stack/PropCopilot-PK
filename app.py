@@ -497,29 +497,45 @@ with tabs[2]:
     st.caption("Ask in English or Urdu, e.g. 'Which block is best for 60 lakh on installments?'")
     question = st.text_area("Your question", height=90)
     if st.button("Ask", type="primary") and question.strip():
-        api_key = get_secret(["ANTHROPIC_API_KEY"])
+        groq_key = get_secret(["GROQ_API_KEY"])
         context = (
             f"Society: {society}. Current quote: {quote_text(q, active_dealer['name'], quote_id)}\n\n"
             f"Block comparison for {size} (cash price PKR):\n"
             + comp_df[["Block", "Sector", "Cash price", "Monthly installment"]].to_string(index=False)
         )
-        if api_key:
-            try:
-                import anthropic
+        system_prompt = ("You are PropCopilot PK, a helpful assistant for Pakistani property dealers and "
+                         "buyers. Use only the data given. Answer briefly in the language of the question. "
+                         "Remind users prices are estimates and you are not a financial or tax advisor.")
+        user_prompt = f"DATA:\n{context}\n\nQUESTION: {question}"
+        if groq_key:
+            import requests
 
-                client = anthropic.Anthropic(api_key=api_key)
-                with st.spinner("Thinking..."):
-                    msg = client.messages.create(
-                        model=get_secret(["ANTHROPIC_MODEL"], "claude-sonnet-5-5"),
-                        max_tokens=700,
-                        system=("You are PropCopilot PK, a helpful assistant for Pakistani property dealers and "
-                                "buyers. Use only the data given. Answer briefly in the language of the question. "
-                                "Remind users prices are estimates and you are not a financial or tax advisor."),
-                        messages=[{"role": "user", "content": f"DATA:\n{context}\n\nQUESTION: {question}"}],
-                    )
-                st.markdown(msg.content[0].text)
-            except Exception as e:
-                st.error(f"AI service error: {e}")
+            headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
+            models = [get_secret(["GROQ_MODEL"]), "llama-3.3-70b-versatile", "openai/gpt-oss-120b",
+                      "llama-3.1-8b-instant"]
+            answer, last_err = None, ""
+            with st.spinner("Thinking..."):
+                for model in [m for m in models if m]:
+                    try:
+                        r = requests.post(
+                            "https://api.groq.com/openai/v1/chat/completions", headers=headers, timeout=60,
+                            json={"model": model, "max_tokens": 700, "temperature": 0.3,
+                                  "messages": [{"role": "system", "content": system_prompt},
+                                               {"role": "user", "content": user_prompt}]})
+                        if r.status_code == 200:
+                            answer = r.json()["choices"][0]["message"]["content"]
+                            break
+                        last_err = f"{r.status_code}: {r.text[:200]}"
+                        if r.status_code in (401, 403):
+                            break  # bad key - no point trying other models
+                    except Exception as e:
+                        last_err = str(e)
+            if answer:
+                st.markdown(answer)
+            elif last_err.startswith(("401", "403")):
+                st.error("Groq says the API key is not valid. Check GROQ_API_KEY in Secrets.")
+            else:
+                st.error(f"Groq AI error: {last_err}")
         else:
             # Rule-based fallback so the app works without an API key
             import re
@@ -548,7 +564,7 @@ with tabs[2]:
                 cheapest = comp_df.iloc[0]
                 st.write(f"Cheapest {size} block: **{cheapest['Block']}** at {pkr(cheapest['Cash price'])}. "
                          f"Mention your budget (e.g. '50 lakh') for a recommendation.")
-            st.caption("Basic mode. Add ANTHROPIC_API_KEY in Secrets for full AI answers.")
+            st.caption("Basic mode. Add GROQ_API_KEY in Secrets for full AI answers.")
 
 # --- TAB 4: SHARE / DEAL SHEET ------------------------------------------------
 with tabs[3]:
@@ -647,5 +663,5 @@ st.markdown(f'<p class="note" style="text-align:center">Â© 2026 PropCopilot PK Â
 # - No login: change the dealer's name / WhatsApp in DEFAULT_DEALER above.
 # - Buyer link: add  ?mode=buyer  to the end of your app address.
 # - Optional full AI answers: in Streamlit Cloud -> Settings -> Secrets add
-#   ANTHROPIC_API_KEY = "your-key"
+#   GROQ_API_KEY = "your-groq-key"
 # ----------------------------------------------------------------------------
