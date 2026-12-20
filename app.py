@@ -24,7 +24,7 @@ import streamlit.components.v1 as components
 # ----------------------------------------------------------------------------
 APP_NAME = "PropCopilot PK"
 APP_TAGLINE = "Agentic AI Real Estate Tax & Deal Assistant"
-APP_VERSION = "v2.1.0"
+APP_VERSION = "v2.2.0"
 VERSION_DATE = "20 Dec 2026"
 OWNER_CONTACT = "Izaz - 0313 9873204"
 
@@ -36,53 +36,62 @@ st.set_page_config(page_title=APP_NAME, page_icon="🏡", layout="wide")
 st.markdown(
     """
     <style>
-    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
-    html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea, select {
-        font-family: 'Poppins', sans-serif !important;
-    }
-    .stApp {background: linear-gradient(180deg, #f3f8f5 0%, #ffffff 260px);}
-    .hero {background: linear-gradient(120deg, #0b6e4f 0%, #12946b 55%, #1fb886 100%);
-           border-radius: 18px; padding: 22px 28px; color: #fff; margin-bottom: 14px;
-           box-shadow: 0 8px 24px rgba(11,110,79,.25);}
-    .hero h1 {color:#fff; font-size: 2rem; font-weight: 800; margin: 0;}
-    .hero p {color:#e6fff4; margin: 2px 0 0 0; font-size: 1rem;}
-    .badge {background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
-            padding: 6px 14px; border-radius: 30px; font-weight: 600; color:#fff; display:inline-block;}
-    .version {background:#f4b400; color:#3b2a00; padding:2px 10px; border-radius:20px;
-              font-size:.75rem; font-weight:700; margin-left:8px; vertical-align: middle;}
-    .card {background:#fff; border-radius:16px; padding:18px 20px; border:1px solid #e3efe8;
-           box-shadow:0 4px 14px rgba(0,0,0,.05); transition: transform .15s, box-shadow .15s;}
-    .card:hover {transform: translateY(-3px); box-shadow:0 10px 24px rgba(11,110,79,.15);}
-    .price-card {background: linear-gradient(135deg,#0b6e4f,#14a074); color:#fff; border-radius:18px;
-                 padding:20px 24px; box-shadow:0 10px 26px rgba(11,110,79,.3);}
-    .price-card .lbl {font-size:.9rem; opacity:.9;}
-    .price-card .big {font-size:1.9rem; font-weight:800; line-height:1.2;}
-    .price-card .mid {font-size:1.3rem; font-weight:700;}
-    .pill {display:inline-block; background:#e8f6ef; color:#0b6e4f; border-radius:20px;
-           padding:3px 12px; margin:2px; font-size:.82rem; font-weight:600;}
-    .welcome {text-align:center; padding:40px 20px;}
-    .welcome h2 {color:#0b6e4f;}
-    .step {display:inline-block; background:#fff; border:2px dashed #bfe3d1; border-radius:14px;
-           padding:12px 18px; margin:6px; color:#0b6e4f; font-weight:600;}
-    .note {font-size: 0.82rem; color: #667;}
+    /* One fixed light theme - readable on every device, even if the computer uses dark mode */
+    :root {--green:#0b6e4f; --green-dark:#08553d; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb; --soft:#f4f7f6;}
+    .stApp, .stApp [data-testid="stAppViewContainer"], .stApp header {background:#ffffff !important;}
+    .stApp, .stApp p, .stApp span, .stApp label, .stApp li, .stApp div, .stApp h1, .stApp h2, .stApp h3,
+    .stApp h4, .stApp h5, .stApp td, .stApp th {color: var(--text);}
+    section[data-testid="stSidebar"] {background: var(--soft) !important; border-right:1px solid var(--line);}
+    section[data-testid="stSidebar"] * {color: var(--text) !important;}
+    .stApp input, .stApp textarea, .stApp [data-baseweb="select"] > div, .stApp [data-baseweb="input"] > div {
+        background:#ffffff !important; color: var(--text) !important; border-color:#d1d5db !important;}
+    .stApp [data-baseweb="popover"] li, .stApp [data-baseweb="menu"] * {background:#fff !important; color:var(--text) !important;}
+    .stApp input::placeholder, .stApp textarea::placeholder {color:#9ca3af !important;}
+
+    .topbar {background: var(--green); border-radius:12px; padding:16px 22px; margin-bottom:12px;
+             display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;}
+    .topbar .t1 {color:#fff !important; font-size:1.6rem; font-weight:700; margin:0;}
+    .topbar .t2 {color:#d1fae5 !important; font-size:.92rem; margin:0;}
+    .topbar .who {color:#fff !important; background:rgba(255,255,255,.15); padding:6px 14px; border-radius:8px;
+                  font-weight:600; font-size:.9rem;}
+    .version {background:#fff; color: var(--green) !important; padding:1px 8px; border-radius:6px;
+              font-size:.72rem; font-weight:700; margin-left:8px; vertical-align:middle;}
+
+    .card {background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px;}
+    .price-card {background:#fff; border:1px solid var(--line); border-left:5px solid var(--green);
+                 border-radius:12px; padding:16px 20px;}
+    .price-card .lbl {color: var(--muted) !important; font-size:.85rem;}
+    .price-card .mid {color: var(--text) !important; font-size:1.15rem; font-weight:600; margin-bottom:6px;}
+    .price-card .big {color: var(--green) !important; font-size:1.7rem; font-weight:700;}
+    .pill {display:inline-block; background:#ecfdf5; color: var(--green) !important; border:1px solid #a7f3d0;
+           border-radius:6px; padding:2px 10px; margin:2px; font-size:.8rem; font-weight:600;}
+    .welcome {text-align:center; padding:36px 16px;}
+    .welcome h3 {color: var(--green) !important;}
+    .step {display:inline-block; background: var(--soft); border:1px solid var(--line); border-radius:8px;
+           padding:8px 14px; margin:4px; color: var(--text) !important; font-size:.88rem;}
+    .note, .note * {font-size:.8rem; color: var(--muted) !important;}
+
     div.stButton > button, div.stDownloadButton > button, a[data-testid="stLinkButton"] {
-        border-radius: 12px !important; font-weight: 600 !important; cursor: pointer !important;
-        transition: all .15s ease !important;}
-    div.stButton > button:hover, div.stDownloadButton > button:hover {
-        transform: translateY(-2px); box-shadow: 0 6px 16px rgba(11,110,79,.25);}
-    div.stButton > button[kind="primary"] {background:#0b6e4f; border-color:#0b6e4f;}
-    .stTabs [data-baseweb="tab-list"] {gap: 6px;}
-    .stTabs button[role="tab"] {background:#eef7f2; border-radius:12px 12px 0 0; padding:10px 16px !important;
-                                cursor:pointer;}
-    .stTabs button[role="tab"]:hover {background:#d6efe3;}
-    .stTabs button[role="tab"][aria-selected="true"] {background:#0b6e4f !important;}
-    .stTabs button[role="tab"][aria-selected="true"] * {color:#fff !important;}
-    [data-testid="stMetricValue"] {font-size:1.35rem !important; color:#0b6e4f; font-weight:700;}
-    section[data-testid="stSidebar"] {background: linear-gradient(180deg,#0b3d2e 0%, #0b6e4f 100%);}
-    section[data-testid="stSidebar"] * {color:#f2fff9;}
-    section[data-testid="stSidebar"] [data-baseweb="select"] * {color:#111 !important;}
-    section[data-testid="stSidebar"] input {color:#111 !important;}
-    [data-testid="stMetric"] {background:#fff; border:1px solid #e3efe8; border-radius:14px; padding:10px 14px;}
+        border-radius:8px !important; font-weight:600 !important; cursor:pointer !important;
+        background:#fff !important; color: var(--green) !important; border:1px solid var(--green) !important;}
+    div.stButton > button p, div.stDownloadButton > button p, a[data-testid="stLinkButton"] p {color:inherit !important;}
+    div.stButton > button[kind="primary"], div.stDownloadButton > button[kind="primary"],
+    a[data-testid="stLinkButton"][kind="primary"], div.stFormSubmitButton > button {
+        background: var(--green) !important; color:#fff !important; border-color: var(--green) !important;}
+    div.stButton > button:hover, div.stDownloadButton > button:hover {background:#ecfdf5 !important;}
+    div.stButton > button[kind="primary"]:hover, div.stDownloadButton > button[kind="primary"]:hover {
+        background: var(--green-dark) !important;}
+    div.stFormSubmitButton > button * , div.stButton > button[kind="primary"] *,
+    div.stDownloadButton > button[kind="primary"] *, a[data-testid="stLinkButton"][kind="primary"] * {color:#fff !important;}
+
+    .stTabs [role="tablist"] {border-bottom:1px solid var(--line);}
+    .stTabs button[role="tab"] {cursor:pointer;}
+    .stTabs button[role="tab"] p {color: var(--muted) !important; font-weight:600;}
+    .stTabs button[role="tab"][aria-selected="true"] p {color: var(--green) !important;}
+    [data-testid="stMetric"] {background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px;}
+    [data-testid="stMetricValue"], [data-testid="stMetricValue"] * {font-size:1.3rem !important; color: var(--green) !important;
+                                                                     font-weight:700;}
+    [data-testid="stChatMessage"] {background: var(--soft); border-radius:10px;}
     </style>
     """,
     unsafe_allow_html=True,
@@ -629,9 +638,8 @@ def smart_fill():
 # ----------------------------------------------------------------------------
 def hero(right_html=""):
     st.markdown(
-        f"""<div class="hero"><div style="display:flex;justify-content:space-between;align-items:center;
-        flex-wrap:wrap;gap:10px"><div><h1>🏡 {html.escape(APP_NAME)}<span class="version">{APP_VERSION}</span></h1>
-        <p>{html.escape(APP_TAGLINE)}</p></div><div>{right_html}</div></div></div>""",
+        f"""<div class="topbar"><div><p class="t1">🏡 {html.escape(APP_NAME)}<span class="version">{APP_VERSION}</span></p>
+        <p class="t2">{html.escape(APP_TAGLINE)}</p></div><div>{right_html}</div></div>""",
         unsafe_allow_html=True)
 
 
@@ -648,7 +656,7 @@ if buyer_mode:
     active = d
 else:
     if st.session_state.dealer is None:
-        hero('<span class="badge">🔐 Dealer Login</span>')
+        hero('<span class="who">🔐 Dealer Login</span>')
         c1, c2 = st.columns([1, 1.3])
         with c1:
             with st.form("login"):
@@ -674,7 +682,7 @@ else:
                     st.rerun()
         with c2:
             st.markdown(
-                """<div class="card"><h4 style="color:#0b6e4f;margin-top:0">Why dealers use it</h4>
+                """<div class="card"><h4 style="margin-top:0">Why dealers use it</h4>
                 <span class="pill">⚡ Quote in 30 seconds</span><span class="pill">🧾 FBR 236K / 236C</span>
                 <span class="pill">💳 Installment plans</span><span class="pill">🤖 AI assistant (Urdu/English)</span>
                 <span class="pill">📄 PDF quotes</span><span class="pill">💬 WhatsApp sharing</span>
@@ -691,7 +699,7 @@ is_admin = (not buyer_mode) and active.get("admin", False)
 # HEADER
 # ----------------------------------------------------------------------------
 role = "Buyer view" if buyer_mode else ("Admin" if is_admin else "Dealer")
-hero(f'<span class="badge">👤 {html.escape(active["name"])} · {role}</span>')
+hero(f'<span class="who">👤 {html.escape(active["name"])} · {role}</span>')
 if not buyer_mode:
     hc1, hc2 = st.columns([5, 1])
     with hc1:
@@ -775,7 +783,7 @@ quote_id = st.session_state.quote_id
 def welcome(msg="Start by choosing your property details in the left panel."):
     done = len(required) - len(missing)
     st.markdown(
-        f"""<div class="welcome"><h2>👈 {msg}</h2>
+        f"""<div class="welcome"><h3>👈 {msg}</h3>
         <p class="note">{done} of {len(required)} steps done</p>
         {''.join(f'<span class="step">{k}</span>' for k in missing)}</div>""",
         unsafe_allow_html=True)
@@ -785,24 +793,6 @@ def welcome(msg="Start by choosing your property details in the left panel."):
 # ----------------------------------------------------------------------------
 # TABS
 # ----------------------------------------------------------------------------
-# ----------------------------------------------------------------------------
-# SMART FILL BOX
-# ----------------------------------------------------------------------------
-with st.container(border=True):
-    st.markdown("#### ✨ Tell the AI what the buyer wants")
-    sc1, sc2 = st.columns([5, 1])
-    with sc1:
-        st.text_input("smart", key="smart_text", label_visibility="collapsed",
-                      placeholder="e.g. 5 marla corner plot Block S, WAPDA, installments, buyer non filer")
-    with sc2:
-        st.button("✨ Fill for me", type="primary", width="stretch", on_click=smart_fill)
-    if st.session_state.get("smart_msg"):
-        st.caption(st.session_state.smart_msg)
-        if missing and "✅" in st.session_state.smart_msg:
-            st.caption("Still needed: " + ", ".join(missing) + " - choose them in the left panel.")
-        if st.session_state.get("smart_budget"):
-            st.caption(f"Budget noted: {pkr(st.session_state.smart_budget)} - see the Compare Blocks tab.")
-
 names = ["💰 Quote & Tax", "🏘️ Compare Blocks", "🤖 AI Chat", "🗺️ Society Map", "📲 Share Quote"]
 if not buyer_mode:
     names.append("🔗 Buyer Link")
@@ -900,7 +890,23 @@ with tabs[1]:
 # --- AI CHAT -------------------------------------------------------------------
 with tabs[2]:
     st.markdown("### 🤖 AI Property Assistant")
-    st.caption("Chat in English or Urdu. It remembers the conversation and uses the official prices.")
+    with st.container(border=True):
+        st.markdown("**✨ Smart fill** - describe the plot in one sentence and the AI fills the whole form")
+        sc1, sc2 = st.columns([5, 1])
+        with sc1:
+            st.text_input("smart", key="smart_text", label_visibility="collapsed",
+                          placeholder="e.g. 5 marla corner plot Block S, WAPDA, installments, buyer non filer")
+        with sc2:
+            st.button("Fill for me", type="primary", width="stretch", on_click=smart_fill)
+        if st.session_state.get("smart_msg"):
+            st.caption(st.session_state.smart_msg)
+            if missing and "✅" in st.session_state.smart_msg:
+                st.caption("Still needed: " + ", ".join(missing) + " - choose them in the left panel.")
+            elif not missing and "✅" in st.session_state.smart_msg:
+                st.caption("👉 Open the **Quote & Tax** tab to see the full quote.")
+            if st.session_state.get("smart_budget"):
+                st.caption(f"Budget noted: {pkr(st.session_state.smart_budget)} - see the Compare Blocks tab.")
+    st.markdown("**💬 Chat** - ask anything in English or Urdu; it remembers the conversation")
     groq_key = get_secret(["GROQ_API_KEY"])
     if st.button("🧹 New conversation"):
         st.session_state.chat = []
