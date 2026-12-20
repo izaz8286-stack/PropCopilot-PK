@@ -162,7 +162,8 @@ def get_secret(path, default=None):
 
 def load_dealers() -> dict:
     dealers = get_secret(["dealers"], {}) or {}
-    return {k: dict(v) for k, v in dealers.items()}
+    # usernames are not case-sensitive and ignore extra spaces
+    return {str(k).strip().lower(): dict(v) for k, v in dealers.items()}
 
 
 def k236_rate(value: float, filer: bool) -> float:
@@ -325,41 +326,15 @@ dealers = load_dealers()
 buyer_mode = params.get("mode", "") == "buyer"
 link_dealer_id = params.get("dealer", "")
 
-if buyer_mode:
-    d = dealers.get(link_dealer_id, {})
-    active_dealer = {
-        "id": link_dealer_id,
-        "name": d.get("name", "PropCopilot PK"),
-        "whatsapp": d.get("whatsapp", ""),
-    }
-else:
-    if st.session_state.dealer is None:
-        st.markdown('<p class="main-title">🏡 PropCopilot PK</p>', unsafe_allow_html=True)
-        st.markdown('<p class="sub-title">Agentic AI Real Estate Tax & Deal Assistant — Dealer Login</p>',
-                    unsafe_allow_html=True)
-        if not dealers:
-            st.warning(
-                "No dealer accounts are set up yet. In Streamlit Cloud open **App → Settings → Secrets** "
-                "and add a dealer (see the instructions at the bottom of app.py). "
-                "Buyers can still use the app with a link ending in `?mode=buyer`."
-            )
-        col, _ = st.columns([1, 2])
-        with col:
-            with st.form("login"):
-                uid = st.text_input("Username")
-                pwd = st.text_input("Password", type="password")
-                ok = st.form_submit_button("Login", width="stretch")
-            if ok:
-                rec = dealers.get(uid.strip().lower())
-                if rec and str(rec.get("password", "")) == pwd and pwd:
-                    st.session_state.dealer = {"id": uid.strip().lower(), "name": rec.get("name", uid),
-                                               "whatsapp": rec.get("whatsapp", "")}
-                    st.rerun()
-                else:
-                    st.error("Wrong username or password.")
-            st.caption("Are you a buyer? Ask your dealer for the buyer link.")
-        st.stop()
-    active_dealer = st.session_state.dealer
+# No password: the app opens straight in dealer view with the dealer's name.
+DEFAULT_DEALER = {"id": "izaz", "name": "Izaz Property Dealer LMC", "whatsapp": "923139873204"}
+
+d = dealers.get(link_dealer_id or DEFAULT_DEALER["id"], {})
+active_dealer = {
+    "id": link_dealer_id or DEFAULT_DEALER["id"],
+    "name": d.get("name", DEFAULT_DEALER["name"]),
+    "whatsapp": d.get("whatsapp", DEFAULT_DEALER["whatsapp"]),
+}
 
 # ----------------------------------------------------------------------------
 # HEADER
@@ -371,11 +346,7 @@ with h1:
 with h2:
     st.markdown(f'<div style="text-align:right;margin-top:14px"><span class="dealer-badge">👤 '
                 f'{html.escape(active_dealer["name"])}</span></div>', unsafe_allow_html=True)
-    if not buyer_mode:
-        if st.button("Logout", key="logout"):
-            st.session_state.dealer = None
-            st.rerun()
-    else:
+    if buyer_mode:
         st.markdown('<div style="text-align:right" class="note">Buyer view</div>', unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------
@@ -672,16 +643,9 @@ st.markdown(f'<p class="note" style="text-align:center">© 2026 PropCopilot PK �
             unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------
-# SETUP NOTES (Streamlit Cloud → your app → Settings → Secrets). Paste:
-#
-# [dealers.izaz]
-# name = "Izaz Property Dealer LMC"
-# password = "choose-your-own-password"
-# whatsapp = "923001234567"
-#
-# # optional, for full AI answers:
-# ANTHROPIC_API_KEY = "your-key"
-#
-# Login username is the word after "dealers." (here: izaz).
-# Add more dealers by adding more [dealers.xxx] blocks.
+# NOTES
+# - No login: change the dealer's name / WhatsApp in DEFAULT_DEALER above.
+# - Buyer link: add  ?mode=buyer  to the end of your app address.
+# - Optional full AI answers: in Streamlit Cloud -> Settings -> Secrets add
+#   ANTHROPIC_API_KEY = "your-key"
 # ----------------------------------------------------------------------------
