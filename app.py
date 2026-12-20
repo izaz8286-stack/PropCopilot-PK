@@ -1,57 +1,110 @@
 """
 PropCopilot PK - Agentic AI Real Estate Tax & Deal Assistant
 Streamlit app for property dealers (and their buyers) in Pakistan.
-Starting society: Lahore Motorway City (LMC). More societies can be added in SOCIETIES.
 
 Deploy: GitHub + Streamlit Community Cloud.
-Dealer logins live in Streamlit "Secrets" (never in this file). See README section at the bottom.
+Dealer list, admin rights, official rates and API keys live in Streamlit "Secrets"
+(never in this file). See the SETUP NOTES at the bottom of this file.
 """
 
 import datetime as dt
 import html
+import os
 import random
+import re
 import urllib.parse
 
 import pandas as pd
+import requests
 import streamlit as st
+import streamlit.components.v1 as components
 
 # ----------------------------------------------------------------------------
-# PAGE SETUP
+# APP IDENTITY  (change the name here only - it updates everywhere)
 # ----------------------------------------------------------------------------
-st.set_page_config(page_title="PropCopilot PK", page_icon="🏡", layout="wide")
+APP_NAME = "PropCopilot PK"
+APP_TAGLINE = "Agentic AI Real Estate Tax & Deal Assistant"
+APP_VERSION = "v2.1.0"
+VERSION_DATE = "20 Dec 2026"
+OWNER_CONTACT = "Izaz - 0313 9873204"
 
+st.set_page_config(page_title=APP_NAME, page_icon="🏡", layout="wide")
+
+# ----------------------------------------------------------------------------
+# LOOK & FEEL
+# ----------------------------------------------------------------------------
 st.markdown(
     """
     <style>
-    .main-title {font-size: 2.2rem; font-weight: 800; color: #0f5132; margin-bottom: 0;}
-    .sub-title {font-size: 1.05rem; color: #333; margin-top: 0;}
-    .dealer-badge {background: #0f5132; color: #fff; padding: 8px 16px; border-radius: 10px;
-                   font-weight: 700; display: inline-block; font-size: 1.05rem;}
-    .price-box {background: #f1f8f4; border: 2px solid #0f5132; border-radius: 12px;
-                padding: 16px; color: #111;}
-    .price-box h2 {color: #0f5132; margin: 0;}
-    .note {font-size: 0.85rem; color: #555;}
-    .urdu {direction: rtl; text-align: right; font-size: 1.1rem; line-height: 2;}
+    @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap');
+    html, body, [class*="css"], .stMarkdown, .stText, button, input, textarea, select {
+        font-family: 'Poppins', sans-serif !important;
+    }
+    .stApp {background: linear-gradient(180deg, #f3f8f5 0%, #ffffff 260px);}
+    .hero {background: linear-gradient(120deg, #0b6e4f 0%, #12946b 55%, #1fb886 100%);
+           border-radius: 18px; padding: 22px 28px; color: #fff; margin-bottom: 14px;
+           box-shadow: 0 8px 24px rgba(11,110,79,.25);}
+    .hero h1 {color:#fff; font-size: 2rem; font-weight: 800; margin: 0;}
+    .hero p {color:#e6fff4; margin: 2px 0 0 0; font-size: 1rem;}
+    .badge {background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.35);
+            padding: 6px 14px; border-radius: 30px; font-weight: 600; color:#fff; display:inline-block;}
+    .version {background:#f4b400; color:#3b2a00; padding:2px 10px; border-radius:20px;
+              font-size:.75rem; font-weight:700; margin-left:8px; vertical-align: middle;}
+    .card {background:#fff; border-radius:16px; padding:18px 20px; border:1px solid #e3efe8;
+           box-shadow:0 4px 14px rgba(0,0,0,.05); transition: transform .15s, box-shadow .15s;}
+    .card:hover {transform: translateY(-3px); box-shadow:0 10px 24px rgba(11,110,79,.15);}
+    .price-card {background: linear-gradient(135deg,#0b6e4f,#14a074); color:#fff; border-radius:18px;
+                 padding:20px 24px; box-shadow:0 10px 26px rgba(11,110,79,.3);}
+    .price-card .lbl {font-size:.9rem; opacity:.9;}
+    .price-card .big {font-size:1.9rem; font-weight:800; line-height:1.2;}
+    .price-card .mid {font-size:1.3rem; font-weight:700;}
+    .pill {display:inline-block; background:#e8f6ef; color:#0b6e4f; border-radius:20px;
+           padding:3px 12px; margin:2px; font-size:.82rem; font-weight:600;}
+    .welcome {text-align:center; padding:40px 20px;}
+    .welcome h2 {color:#0b6e4f;}
+    .step {display:inline-block; background:#fff; border:2px dashed #bfe3d1; border-radius:14px;
+           padding:12px 18px; margin:6px; color:#0b6e4f; font-weight:600;}
+    .note {font-size: 0.82rem; color: #667;}
+    div.stButton > button, div.stDownloadButton > button, a[data-testid="stLinkButton"] {
+        border-radius: 12px !important; font-weight: 600 !important; cursor: pointer !important;
+        transition: all .15s ease !important;}
+    div.stButton > button:hover, div.stDownloadButton > button:hover {
+        transform: translateY(-2px); box-shadow: 0 6px 16px rgba(11,110,79,.25);}
+    div.stButton > button[kind="primary"] {background:#0b6e4f; border-color:#0b6e4f;}
+    .stTabs [data-baseweb="tab-list"] {gap: 6px;}
+    .stTabs button[role="tab"] {background:#eef7f2; border-radius:12px 12px 0 0; padding:10px 16px !important;
+                                cursor:pointer;}
+    .stTabs button[role="tab"]:hover {background:#d6efe3;}
+    .stTabs button[role="tab"][aria-selected="true"] {background:#0b6e4f !important;}
+    .stTabs button[role="tab"][aria-selected="true"] * {color:#fff !important;}
+    [data-testid="stMetricValue"] {font-size:1.35rem !important; color:#0b6e4f; font-weight:700;}
+    section[data-testid="stSidebar"] {background: linear-gradient(180deg,#0b3d2e 0%, #0b6e4f 100%);}
+    section[data-testid="stSidebar"] * {color:#f2fff9;}
+    section[data-testid="stSidebar"] [data-baseweb="select"] * {color:#111 !important;}
+    section[data-testid="stSidebar"] input {color:#111 !important;}
+    [data-testid="stMetric"] {background:#fff; border:1px solid #e3efe8; border-radius:14px; padding:10px 14px;}
     </style>
     """,
     unsafe_allow_html=True,
 )
 
 # ----------------------------------------------------------------------------
-# DATA: SOCIETIES, BLOCKS AND RATES
-# Rates are ESTIMATES per marla for a possession plot, middle location, society grid,
-# cash payment. Researched Dec 2026 from Zameen.com price index (Jul 2026 data) and
-# society payment plans. Dealers should update them in the "Rates" tab.
+# DATA: SOCIETIES, BLOCKS AND OFFICIAL RATES
+# Default rates per marla (possession, middle plot, society grid, cash). Researched Dec 2026
+# from Zameen.com price index (Jul 2026 data) and society payment plans.
+# The ADMIN can override any rate in Secrets under [rates] - dealers cannot.
 # ----------------------------------------------------------------------------
-SQFT_PER_MARLA = 225  # Lahore standard used by most societies
+SQFT_PER_MARLA = 225
+RATES_SOURCE = "Zameen.com price index (Jul 2026) and society payment plans"
+RATES_UPDATED = "20 Dec 2026"  # admin can override with rates_updated = "..." in Secrets
 
 SOCIETIES = {
     "Lahore Motorway City (LMC)": {
-        "city": "Lahore",
-        "location": "M-2 Kot Abdul Malik Interchange, Lahore-Sheikhupura Road",
         "active": True,
+        "map_query": "Lahore Motorway City, Lahore, Pakistan",
+        "plan_image": "assets/lmc_master_plan.jpg",  # optional: add the official master plan here
         "blocks": {
-            # block name: [sector, rate per marla (PKR), WAPDA available?]
+            # block: [sector, default rate per marla, WAPDA available?]
             "Block P": ["Main LMC", 650_000, True],
             "Block Q": ["Main LMC", 560_000, True],
             "Block R": ["Main LMC", 820_000, True],
@@ -66,70 +119,147 @@ SOCIETIES = {
             "Trust Prime Block": ["Trust Sector", 250_000, False],
         },
     },
-    # Future societies - set active True and add blocks when ready
-    "Lake City (coming soon)": {"city": "Lahore", "location": "", "active": False, "blocks": {}},
-    "Bahria Town Lahore (coming soon)": {"city": "Lahore", "location": "", "active": False, "blocks": {}},
+    "Lake City (coming soon)": {"active": False, "blocks": {}},
+    "Bahria Town Lahore (coming soon)": {"active": False, "blocks": {}},
 }
 
-PLOT_SIZES = {  # label: marlas
-    "3 Marla": 3,
-    "3.5 Marla": 3.5,
-    "5 Marla": 5,
-    "7 Marla": 7,
-    "10 Marla": 10,
-    "1 Kanal (20 Marla)": 20,
-    "2 Kanal (40 Marla)": 40,
+PLOT_SIZES = {
+    "3 Marla": 3, "3.5 Marla": 3.5, "5 Marla": 5, "7 Marla": 7, "10 Marla": 10,
+    "1 Kanal (20 Marla)": 20, "2 Kanal (40 Marla)": 40,
 }
 
 DEFAULT_SETTINGS = {
-    # price adjustments (as fractions)
-    "corner_premium": 0.10,         # corner plot
-    "main_road_premium": 0.10,      # facing main road / boulevard
-    "park_premium": 0.05,           # park facing
-    "wapda_premium": 0.04,          # WAPDA electricity vs society grid
-    "file_factor": 0.65,            # file (non-possession) price as share of possession price
-    "installment_premium": 0.12,    # installment price above cash price
-    "down_payment": 0.20,           # share paid at booking
-    "possession_payment": 0.10,     # share paid at possession / balloon
-    "installment_months": 42,       # 3.5 years
-    # taxes and charges (Tax Year 2026-27 - verify on FBR IRIS before every deal)
-    "k236_filer": 0.0125,           # buyer advance tax, active filer
+    "dealer_margin": 0.03,          # max % a dealer may add to / take off the official price
+    "corner_premium": 0.10,
+    "main_road_premium": 0.10,
+    "park_premium": 0.05,
+    "wapda_premium": 0.04,
+    "file_factor": 0.65,            # file price as share of possession price
+    "installment_premium": 0.12,
+    "down_payment": 0.20,
+    "possession_payment": 0.10,
+    "installment_months": 42,
+    "k236_filer": 0.0125,           # Tax Year 2026-27 - verify on FBR IRIS
     "k236_nonfiler_upto_50m": 0.105,
     "k236_nonfiler_50_100m": 0.145,
     "k236_nonfiler_above_100m": 0.185,
-    "c236_filer": 0.0275,           # seller advance tax, active filer
+    "c236_filer": 0.0275,
     "c236_nonfiler": 0.115,
-    "stamp_duty": 0.01,             # Punjab stamp duty (urban)
-    "transfer_fee_per_marla": 5_000,  # society transfer fee estimate
-    "commission": 0.01,             # dealer commission per side
+    "stamp_duty": 0.01,
+    "transfer_fee_per_marla": 5_000,
+    "commission": 0.01,
 }
 
-
-def init_state():
-    if "settings" not in st.session_state:
-        st.session_state.settings = DEFAULT_SETTINGS.copy()
-    if "rates" not in st.session_state:
-        rows = []
-        for soc, info in SOCIETIES.items():
-            for blk, (sector, rate, wapda) in info["blocks"].items():
-                rows.append({"Society": soc, "Sector": sector, "Block": blk,
-                             "Rate per Marla (PKR)": rate, "WAPDA available": wapda})
-        st.session_state.rates = pd.DataFrame(rows)
-    if "history" not in st.session_state:
-        st.session_state.history = []
-    if "dealer" not in st.session_state:
-        st.session_state.dealer = None
-
-
-init_state()
-S = st.session_state.settings
+SETTING_LABELS = {
+    "dealer_margin": "Max dealer price change (%)",
+    "corner_premium": "Corner premium (%)", "main_road_premium": "Main road premium (%)",
+    "park_premium": "Park facing premium (%)", "wapda_premium": "WAPDA premium (%)",
+    "file_factor": "File price as % of possession", "installment_premium": "Installment premium (%)",
+    "down_payment": "Down payment (%)", "possession_payment": "Possession payment (%)",
+    "installment_months": "Installment months", "k236_filer": "236K filer (%)",
+    "k236_nonfiler_upto_50m": "236K non-filer up to 5 Cr (%)", "k236_nonfiler_50_100m": "236K non-filer 5-10 Cr (%)",
+    "k236_nonfiler_above_100m": "236K non-filer above 10 Cr (%)", "c236_filer": "236C seller filer (%)",
+    "c236_nonfiler": "236C seller non-filer (%)", "stamp_duty": "Stamp duty (%)",
+    "transfer_fee_per_marla": "Transfer fee per marla (PKR)", "commission": "Dealer commission (%)",
+}
+NOT_PERCENT = {"installment_months", "transfer_fee_per_marla"}
 
 
 # ----------------------------------------------------------------------------
-# HELPERS
+# SECRETS HELPERS
+# ----------------------------------------------------------------------------
+def get_secret(path, default=None):
+    try:
+        node = st.secrets
+        for key in path:
+            node = node[key]
+        return node
+    except Exception:
+        return default
+
+
+def norm_phone(number) -> str:
+    digits = "".join(ch for ch in str(number) if ch.isdigit())
+    if digits.startswith("0092"):
+        digits = digits[4:]
+    elif digits.startswith("92") and len(digits) == 12:
+        digits = digits[2:]
+    if len(digits) == 10 and digits.startswith("3"):
+        digits = "0" + digits
+    return digits
+
+
+def load_dealers() -> dict:
+    raw = get_secret(["dealers"], []) or []
+    if isinstance(raw, dict):
+        raw = list(raw.values())
+    out = {}
+    for rec in raw:
+        rec = dict(rec)
+        phone = norm_phone(rec.get("phone", ""))
+        if not phone:
+            continue
+        out[phone] = {
+            "id": phone,
+            "name": str(rec.get("name", "Dealer")).strip(),
+            "whatsapp": "92" + phone[1:] if phone.startswith("0") else phone,
+            "code": str(rec.get("dealer_id", rec.get("code", ""))).strip(),
+            "valid_until": str(rec.get("valid_until", "")).strip(),
+            "active": rec.get("active", True) not in (False, "no", "No", "false"),
+            "admin": rec.get("role", "") == "admin",
+        }
+    return out
+
+
+def access_problem(d: dict):
+    if not d["active"]:
+        return "Your access is paused."
+    if d["valid_until"]:
+        try:
+            if dt.date.today() > dt.date.fromisoformat(d["valid_until"]):
+                return f"Your subscription ended on {d['valid_until']}."
+        except ValueError:
+            pass
+    return None
+
+
+def official_settings() -> dict:
+    s = DEFAULT_SETTINGS.copy()
+    for k, v in (get_secret(["settings"], {}) or {}).items():
+        if k in s:
+            s[k] = float(v)
+    s.update(st.session_state.get("admin_settings_preview", {}))
+    return s
+
+
+def official_rates() -> pd.DataFrame:
+    overrides = dict(get_secret(["rates"], {}) or {})
+    overrides.update(st.session_state.get("admin_rates_preview", {}))
+    rows = []
+    for soc, info in SOCIETIES.items():
+        for blk, (sector, rate, wapda) in info["blocks"].items():
+            rows.append({"Society": soc, "Sector": sector, "Block": blk,
+                         "Rate per Marla (PKR)": float(overrides.get(blk, rate)), "WAPDA available": wapda})
+    return pd.DataFrame(rows)
+
+
+# ----------------------------------------------------------------------------
+# STATE
+# ----------------------------------------------------------------------------
+for key, val in {"dealer": None, "history": [], "chat": []}.items():
+    if key not in st.session_state:
+        st.session_state[key] = val
+if "quote_id" not in st.session_state:
+    st.session_state.quote_id = f"PC-{random.randint(10000, 99999)}"
+
+S = official_settings()
+RATES = official_rates()
+
+
+# ----------------------------------------------------------------------------
+# FORMAT HELPERS
 # ----------------------------------------------------------------------------
 def pkr(amount: float) -> str:
-    """Format as PKR with lakh / crore."""
     amount = float(amount)
     if abs(amount) >= 10_000_000:
         words = f"{amount / 10_000_000:.2f} Crore"
@@ -149,70 +279,18 @@ def short_pkr(amount: float) -> str:
     return f"{amount:,.0f}"
 
 
-def get_secret(path, default=None):
-    """Safely read nested st.secrets values; returns default if no secrets file."""
-    try:
-        node = st.secrets
-        for key in path:
-            node = node[key]
-        return node
-    except Exception:
-        return default
+# ----------------------------------------------------------------------------
+# PRICING ENGINE
+# ----------------------------------------------------------------------------
+def block_info(society, block):
+    row = RATES[(RATES["Society"] == society) & (RATES["Block"] == block)]
+    if row.empty:
+        return 0.0, False, ""
+    r = row.iloc[0]
+    return float(r["Rate per Marla (PKR)"]), bool(r["WAPDA available"]), r["Sector"]
 
 
-OWNER_CONTACT = "Izaz - 0313 9873204"  # shown to dealers whose access is missing or expired
-
-
-def norm_phone(number) -> str:
-    """Turn any Pakistani number format into 03XXXXXXXXX (e.g. +92 313-987 3204 -> 03139873204)."""
-    digits = "".join(ch for ch in str(number) if ch.isdigit())
-    if digits.startswith("0092"):
-        digits = digits[4:]
-    elif digits.startswith("92") and len(digits) == 12:
-        digits = digits[2:]
-    if len(digits) == 10 and digits.startswith("3"):
-        digits = "0" + digits
-    return digits
-
-
-def load_dealers() -> dict:
-    """Dealer database = the [[dealers]] list in Streamlit Secrets (only the app owner can see it)."""
-    raw = get_secret(["dealers"], []) or []
-    if isinstance(raw, dict):  # also accept the older [dealers.xxx] format
-        raw = list(raw.values())
-    dealers = {}
-    for rec in raw:
-        rec = dict(rec)
-        phone = norm_phone(rec.get("phone", ""))
-        if not phone:
-            continue
-        until = str(rec.get("valid_until", "")).strip()
-        dealers[phone] = {
-            "id": phone,
-            "name": str(rec.get("name", "Dealer")).strip(),
-            "whatsapp": "92" + phone[1:] if phone.startswith("0") else phone,
-            # unique Dealer ID number (older "code" field also accepted)
-            "code": str(rec.get("dealer_id", rec.get("code", ""))).strip(),
-            "valid_until": until,
-            "active": rec.get("active", True) not in (False, "no", "No", "false"),
-        }
-    return dealers
-
-
-def access_problem(dealer: dict):
-    """Returns a message if the dealer may not use the app, else None."""
-    if not dealer["active"]:
-        return "Your access is paused."
-    if dealer["valid_until"]:
-        try:
-            if dt.date.today() > dt.date.fromisoformat(dealer["valid_until"]):
-                return f"Your subscription ended on {dealer['valid_until']}."
-        except ValueError:
-            pass
-    return None
-
-
-def k236_rate(value: float, filer: bool) -> float:
+def k236_rate(value, filer):
     if filer:
         return S["k236_filer"]
     if value <= 50_000_000:
@@ -222,23 +300,13 @@ def k236_rate(value: float, filer: bool) -> float:
     return S["k236_nonfiler_above_100m"]
 
 
-def block_rate(society: str, block: str):
-    df = st.session_state.rates
-    row = df[(df["Society"] == society) & (df["Block"] == block)]
-    if row.empty:
-        return 0, False, ""
-    r = row.iloc[0]
-    return float(r["Rate per Marla (PKR)"]), bool(r["WAPDA available"]), r["Sector"]
-
-
 def calculate(inp: dict) -> dict:
-    """Core pricing engine. Returns a full breakdown."""
-    rate, _, sector = block_rate(inp["society"], inp["block"])
+    rate, _, sector = block_info(inp["society"], inp["block"])
     marlas = PLOT_SIZES[inp["size"]]
     base = rate * marlas
 
-    adj = []  # (label, fraction)
-    if inp["corner"]:
+    adj = []
+    if inp.get("corner"):
         adj.append(("Corner plot", S["corner_premium"]))
     if inp["position"] == "Facing main road / boulevard":
         adj.append(("Main road / boulevard facing", S["main_road_premium"]))
@@ -247,62 +315,45 @@ def calculate(inp: dict) -> dict:
     if inp["electricity"] == "WAPDA":
         adj.append(("WAPDA electricity", S["wapda_premium"]))
 
-    total_adj = sum(a for _, a in adj)
-    possession_price = base * (1 + total_adj)
-    status_factor = 1.0 if inp["status"] == "Possession" else S["file_factor"]
-    cash_price = possession_price * status_factor
+    possession_price = base * (1 + sum(a for _, a in adj))
+    official_cash = possession_price * (1.0 if inp["status"] == "Possession" else S["file_factor"])
+    margin = max(-S["dealer_margin"], min(S["dealer_margin"], inp.get("margin", 0.0)))
+    cash_price = official_cash * (1 + margin)
 
     if inp["payment"] == "Installments":
         deal_price = cash_price * (1 + S["installment_premium"])
+        official_deal = official_cash * (1 + S["installment_premium"])
         down = deal_price * S["down_payment"]
-        at_possession = deal_price * S["possession_payment"]
+        at_pos = deal_price * S["possession_payment"]
         months = int(S["installment_months"])
-        monthly = (deal_price - down - at_possession) / months
-        plan = {"down": down, "monthly": monthly, "months": months, "at_possession": at_possession}
+        plan = {"down": down, "monthly": (deal_price - down - at_pos) / months, "months": months,
+                "at_possession": at_pos}
     else:
-        deal_price = cash_price
-        plan = None
+        deal_price, official_deal, plan = cash_price, official_cash, None
 
-    # Taxes - FBR uses the higher of FBR valuation and declared value; we estimate on deal price
     k_rate = k236_rate(deal_price, inp["buyer_filer"])
-    buyer_tax = deal_price * k_rate if inp["include_taxes"] else 0
-    stamp = deal_price * S["stamp_duty"] if inp["include_taxes"] else 0
+    taxes_on = inp.get("include_taxes", True)
+    buyer_tax = deal_price * k_rate if taxes_on else 0
+    stamp = deal_price * S["stamp_duty"] if taxes_on else 0
     transfer = S["transfer_fee_per_marla"] * marlas
-    commission = deal_price * S["commission"] if inp["include_commission"] else 0
-    seller_rate = S["c236_filer"] if inp["seller_filer"] else S["c236_nonfiler"]
-    seller_tax = deal_price * seller_rate
+    commission = deal_price * S["commission"] if inp.get("include_commission", True) else 0
+    seller_rate = S["c236_filer"] if inp.get("seller_filer", True) else S["c236_nonfiler"]
+    filer_saving = deal_price * (k_rate - S["k236_filer"]) if (not inp["buyer_filer"] and taxes_on) else 0
 
-    buyer_total = deal_price + buyer_tax + stamp + transfer + commission
-    filer_saving = 0
-    if not inp["buyer_filer"] and inp["include_taxes"]:
-        filer_saving = deal_price * (k_rate - S["k236_filer"])
-
-    return {
-        **inp,
-        "sector": sector,
-        "marlas": marlas,
-        "sqft": marlas * SQFT_PER_MARLA,
-        "rate": rate,
-        "base": base,
-        "adjustments": adj,
-        "cash_price": cash_price,
-        "deal_price": deal_price,
-        "plan": plan,
-        "k_rate": k_rate,
-        "buyer_tax": buyer_tax,
-        "stamp": stamp,
-        "transfer": transfer,
-        "commission": commission,
-        "buyer_total": buyer_total,
-        "seller_rate": seller_rate,
-        "seller_tax": seller_tax,
-        "filer_saving": filer_saving,
-    }
+    return {**inp, "sector": sector, "marlas": marlas, "sqft": marlas * SQFT_PER_MARLA, "rate": rate,
+            "base": base, "adjustments": adj, "official_cash": official_cash, "official_deal": official_deal,
+            "margin": margin, "cash_price": cash_price, "deal_price": deal_price, "plan": plan,
+            "k_rate": k_rate, "buyer_tax": buyer_tax, "stamp": stamp, "transfer": transfer,
+            "commission": commission, "buyer_total": deal_price + buyer_tax + stamp + transfer + commission,
+            "seller_rate": seller_rate, "seller_tax": deal_price * seller_rate, "filer_saving": filer_saving}
 
 
-def quote_text(q: dict, dealer_name: str, quote_id: str) -> str:
+# ----------------------------------------------------------------------------
+# QUOTE OUTPUTS: WhatsApp text and PDF
+# ----------------------------------------------------------------------------
+def quote_text(q, dealer_name, quote_id) -> str:
     lines = [
-        f"🏡 *PropCopilot PK - Property Quote* ({quote_id})",
+        f"🏡 *{APP_NAME} - Property Quote* ({quote_id})",
         f"Dealer: {dealer_name}",
         f"Date: {dt.date.today():%d %b %Y} (valid 7 days)",
         "",
@@ -311,90 +362,300 @@ def quote_text(q: dict, dealer_name: str, quote_id: str) -> str:
         f"🏷️ {q['status']} | {q['position']}{' | Corner' if q['corner'] else ''} | {q['electricity']}",
         f"💳 {q['payment']}",
         "",
-        f"Plot price: {pkr(q['deal_price'])}",
+        f"Official price: {pkr(q['official_deal'])}",
+        f"Dealer's offer: {pkr(q['deal_price'])}",
     ]
     if q["plan"]:
         p = q["plan"]
-        lines += [
-            f"  • Down payment: {pkr(p['down'])}",
-            f"  • Monthly: {pkr(p['monthly'])} x {p['months']} months",
-            f"  • At possession: {pkr(p['at_possession'])}",
-        ]
-    lines += [
-        f"FBR 236K buyer tax ({q['k_rate']*100:.2f}%): {pkr(q['buyer_tax'])}",
-        f"Stamp duty: {pkr(q['stamp'])}",
-        f"Society transfer fee (est.): {pkr(q['transfer'])}",
-    ]
+        lines += [f"  • Down payment: {pkr(p['down'])}",
+                  f"  • Monthly: {pkr(p['monthly'])} x {p['months']} months",
+                  f"  • At possession: {pkr(p['at_possession'])}"]
+    lines += [f"FBR 236K buyer tax ({q['k_rate']*100:.2f}%): {pkr(q['buyer_tax'])}",
+              f"Stamp duty: {pkr(q['stamp'])}",
+              f"Society transfer fee (est.): {pkr(q['transfer'])}"]
     if q["commission"]:
         lines.append(f"Dealer commission: {pkr(q['commission'])}")
-    lines += [
-        "",
-        f"✅ *Total buyer cost: {pkr(q['buyer_total'])}*",
-        f"Buyer status: {'Filer' if q['buyer_filer'] else 'Non-filer'}",
-    ]
+    lines += ["", f"✅ *Total buyer cost: {pkr(q['buyer_total'])}*",
+              f"Buyer status: {'Filer' if q['buyer_filer'] else 'Non-filer'}"]
     if q["filer_saving"] > 0:
         lines.append(f"💡 Becoming a filer could save about {pkr(q['filer_saving'])}")
-    lines += [
-        "",
-        "اردو خلاصہ:",
-        f"پلاٹ: {q['block']}، {q['size']}",
-        f"کل لاگت (ٹیکس سمیت): {short_pkr(q['buyer_total'])} روپے",
-        "",
-        "_Estimate only. Final price depends on the actual plot, society dues and FBR valuation._",
-    ]
+    lines += ["", "اردو خلاصہ:", f"پلاٹ: {q['block']}، {q['size']}",
+              f"کل لاگت (ٹیکس سمیت): {short_pkr(q['buyer_total'])} روپے", "",
+              "_Estimate only. Final price depends on the actual plot, society dues and FBR valuation._"]
     return "\n".join(lines)
 
 
-def quote_html(q: dict, dealer_name: str, quote_id: str) -> str:
-    body = html.escape(quote_text(q, dealer_name, quote_id)).replace("*", "").replace("_", "")
-    return f"""<!DOCTYPE html><html><head><meta charset="utf-8">
-<title>Quote {quote_id}</title>
-<style>body{{font-family:Arial,sans-serif;max-width:700px;margin:30px auto;padding:20px;
-border:2px solid #0f5132;border-radius:12px}}h1{{color:#0f5132}}pre{{white-space:pre-wrap;
-font-family:Arial,sans-serif;font-size:15px;line-height:1.6}}</style></head>
-<body><h1>🏡 PropCopilot PK</h1><pre>{body}</pre>
-<p style="color:#777;font-size:12px">Tip: press Ctrl+P and choose "Save as PDF".</p></body></html>"""
+def _latin(text) -> str:
+    """PDF core fonts only support Latin-1: swap unsupported characters."""
+    swaps = {"–": "-", "—": "-", "•": "-", "×": "x", "≤": "<=", "’": "'", "‘": "'", "“": '"', "”": '"'}
+    text = str(text)
+    for a, b in swaps.items():
+        text = text.replace(a, b)
+    return text.encode("latin-1", "replace").decode("latin-1")
+
+
+def quote_pdf(q, dealer_name, quote_id) -> bytes:
+    from fpdf import FPDF
+
+    green, light, dark = (11, 110, 79), (232, 246, 239), (30, 30, 30)
+    pdf = FPDF(format="A4")
+    pdf.set_auto_page_break(True, margin=15)
+    pdf.add_page()
+
+    # Header band
+    pdf.set_fill_color(*green)
+    pdf.rect(0, 0, 210, 34, "F")
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_xy(12, 8)
+    pdf.set_font("Helvetica", "B", 20)
+    pdf.cell(0, 9, _latin(APP_NAME), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_x(12)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(0, 6, _latin(APP_TAGLINE), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_xy(120, 9)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(78, 6, _latin(f"Quote {quote_id}"), align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_xy(120, 15)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.cell(78, 5, _latin(f"{dt.date.today():%d %b %Y} - valid 7 days"), align="R")
+    pdf.set_xy(120, 20)
+    pdf.cell(78, 5, _latin(dealer_name), align="R")
+
+    pdf.set_text_color(*dark)
+    pdf.set_y(42)
+
+    def section(title):
+        pdf.ln(2)
+        pdf.set_font("Helvetica", "B", 12)
+        pdf.set_text_color(*green)
+        pdf.cell(0, 8, _latin(title), new_x="LMARGIN", new_y="NEXT")
+        pdf.set_text_color(*dark)
+
+    def row(label, value, shade=False, bold=False):
+        pdf.set_fill_color(*light)
+        pdf.set_font("Helvetica", "B" if bold else "", 10)
+        pdf.cell(95, 8, _latin(label), border="B", fill=shade)
+        pdf.cell(91, 8, _latin(value), border="B", fill=shade, align="R", new_x="LMARGIN", new_y="NEXT")
+
+    section("Property")
+    details = [("Society", q["society"]), ("Block / Sector", f"{q['block']} ({q['sector']})"),
+               ("Plot size", f"{q['size']} ({q['sqft']:,.0f} sq ft)"),
+               ("Location", f"{q['position']}{' + Corner' if q['corner'] else ''}"),
+               ("Status", q["status"]), ("Electricity", q["electricity"]), ("Payment", q["payment"]),
+               ("Buyer tax status", "Filer" if q["buyer_filer"] else "Non-filer")]
+    for i, (a, b) in enumerate(details):
+        row(a, b, shade=i % 2 == 0)
+
+    section("Price")
+    row("Official price (set by admin)", pkr(q["official_deal"]), True)
+    row(f"Dealer's offer ({q['margin']*100:+.1f}%)", pkr(q["deal_price"]), False, True)
+    if q["plan"]:
+        p = q["plan"]
+        row("Down payment", pkr(p["down"]), True)
+        row(f"Monthly installment x {p['months']}", pkr(p["monthly"]))
+        row("At possession", pkr(p["at_possession"]), True)
+
+    section("Buyer costs")
+    row(f"FBR 236K advance tax ({q['k_rate']*100:.2f}%)", pkr(q["buyer_tax"]), True)
+    row(f"Stamp duty ({S['stamp_duty']*100:.1f}%)", pkr(q["stamp"]))
+    row("Society transfer fee (estimate)", pkr(q["transfer"]), True)
+    row(f"Dealer commission ({S['commission']*100:.1f}%)", pkr(q["commission"]))
+
+    pdf.ln(4)
+    pdf.set_fill_color(*green)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.cell(95, 12, "  TOTAL BUYER COST", fill=True)
+    pdf.cell(91, 12, _latin(pkr(q["buyer_total"])) + "  ", fill=True, align="R", new_x="LMARGIN", new_y="NEXT")
+    pdf.set_text_color(*dark)
+
+    if q["filer_saving"] > 0:
+        pdf.ln(3)
+        pdf.set_font("Helvetica", "I", 10)
+        pdf.multi_cell(0, 6, _latin(f"Tip: becoming a tax filer could save about {pkr(q['filer_saving'])} "
+                                    "in 236K tax on this deal."))
+
+    pdf.ln(6)
+    pdf.set_font("Helvetica", "", 8)
+    pdf.set_text_color(110, 110, 110)
+    pdf.multi_cell(0, 4.5, _latin(
+        "Estimate only. Final price depends on the actual plot, society dues and FBR valuation (FBR charges tax "
+        "on the higher of FBR valuation and declared value). Tax rates: Tax Year 2026-27, verify on FBR IRIS. "
+        f"Generated by {APP_NAME} {APP_VERSION}."))
+    return bytes(pdf.output())
 
 
 def wa_link(number: str, text: str) -> str:
-    digits = "".join(ch for ch in str(number) if ch.isdigit())
+    digits = norm_phone(number)
     if digits.startswith("0"):
         digits = "92" + digits[1:]
-    base = f"https://wa.me/{digits}" if digits else "https://wa.me/"
-    return f"{base}?text={urllib.parse.quote(text)}"
+    base = f"https://api.whatsapp.com/send?phone={digits}" if digits else "https://api.whatsapp.com/send?"
+    sep = "&" if digits else ""
+    return f"{base}{sep}text={urllib.parse.quote(text)}"
+
 
 
 # ----------------------------------------------------------------------------
-# MODE: DEALER (login by registered number) or BUYER (shared link: ?mode=buyer&dealer=03XXXXXXXXX)
+# AGENTIC SMART FILL: one sentence (English / Urdu / Roman Urdu) -> fills the whole form
 # ----------------------------------------------------------------------------
+POSITIONS = ["Middle / inner street", "Facing main road / boulevard", "Park facing"]
+
+
+def parse_rules(text: str) -> dict:
+    """Free fallback parser (works without an API key)."""
+    t = " " + text.lower().replace("-", " ") + " "
+    out = {}
+    for blk in sorted(RATES["Block"], key=len, reverse=True):  # longest name first ("Block T Prime" before "Block T")
+        short = re.sub(r"\s+", " ", blk.lower().replace("block", "")).strip()
+        if f" {blk.lower()} " in t or re.search(rf"\b(block|blk)\s+{re.escape(short)}\b", t) \
+                or (len(short) > 3 and short in t):
+            out["block"] = blk
+            break
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(marla|mrla|kanal|canal)", t)
+    if m:
+        n, unit = float(m.group(1)), m.group(2)
+        marlas = n * 20 if unit in ("kanal", "canal") else n
+        for label, val in PLOT_SIZES.items():
+            if val == marlas:
+                out["size"] = label
+    if re.search(r"corner|kona|کارنر", t):
+        out["corner"] = True
+    if re.search(r"main road|boulevard|main boulevard|road facing|سڑک", t):
+        out["position"] = POSITIONS[1]
+    elif re.search(r"park", t):
+        out["position"] = POSITIONS[2]
+    elif re.search(r"middle|inner|street|gali", t):
+        out["position"] = POSITIONS[0]
+    if re.search(r"\bfile\b|non possession|فائل", t):
+        out["status"] = "File"
+    elif re.search(r"possession|qabza|قبضہ", t):
+        out["status"] = "Possession"
+    if re.search(r"non ?filer|not a filer|filer nahi", t):
+        out["filer"] = False
+    elif re.search(r"\bfiler\b", t):
+        out["filer"] = True
+    if re.search(r"wapda|واپڈا", t):
+        out["electricity"] = "WAPDA"
+    elif re.search(r"grid|society bijli", t):
+        out["electricity"] = "Society grid"
+    if re.search(r"install|qist|aqsat|اقساط|قسط", t):
+        out["payment"] = "Installments"
+    elif re.search(r"cash|naqad|lump|one time|نقد", t):
+        out["payment"] = "Cash"
+    m = re.search(r"(\d+(?:\.\d+)?)\s*(lakh|lac|crore|cr)\b", t)
+    if m:
+        out["budget"] = float(m.group(1)) * (10_000_000 if m.group(2) in ("crore", "cr") else 100_000)
+    return out
+
+
+def parse_ai(text: str, key: str):
+    """Ask Groq to turn the sentence into structured fields. Returns dict or None."""
+    import json
+
+    prompt = (
+        "Extract plot search details from the user's message (English, Urdu or Roman Urdu). Reply with JSON only, "
+        "using these keys and ONLY these allowed values (omit a key if not mentioned):\n"
+        f"block: one of {list(RATES['Block'])}\n"
+        f"size: one of {list(PLOT_SIZES.keys())}\n"
+        f"position: one of {POSITIONS}\n"
+        "corner: true/false\nstatus: 'Possession' or 'File'\nfiler: true/false\n"
+        "electricity: 'WAPDA' or 'Society grid'\npayment: 'Cash' or 'Installments'\n"
+        "budget: number in PKR\n\nMessage: " + text)
+    for model in [get_secret(["GROQ_MODEL"]), "llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]:
+        if not model:
+            continue
+        try:
+            r = requests.post("https://api.groq.com/openai/v1/chat/completions", timeout=30,
+                              headers={"Authorization": f"Bearer {key}"},
+                              json={"model": model, "temperature": 0, "max_tokens": 300,
+                                    "response_format": {"type": "json_object"},
+                                    "messages": [{"role": "user", "content": prompt}]})
+            if r.status_code == 200:
+                return json.loads(r.json()["choices"][0]["message"]["content"])
+            if r.status_code in (401, 403):
+                return None
+        except Exception:
+            continue
+    return None
+
+
+def smart_fill():
+    """Button callback: reads the sentence, fills the sidebar, reports what is still missing."""
+    text = st.session_state.get("smart_text", "").strip()
+    if not text:
+        return
+    key = get_secret(["GROQ_API_KEY"])
+    found = (parse_ai(text, key) if key else None) or {}
+    rules = parse_rules(text)
+    for k, v in rules.items():  # rules fill any gaps the AI missed
+        found.setdefault(k, v)
+    ss = st.session_state
+    filled = []
+    society = next(s for s, v in SOCIETIES.items() if v["active"])
+    if found.get("block") in list(RATES["Block"]):
+        ss["society"], ss["sector"], ss["block"] = society, "All sectors", found["block"]
+        filled.append(found["block"])
+    elif not ss.get("society"):
+        ss["society"] = society
+    if found.get("size") in PLOT_SIZES:
+        ss["size"] = found["size"]; filled.append(found["size"])
+    if found.get("position") in POSITIONS:
+        ss["position"] = found["position"]; filled.append(found["position"])
+    if isinstance(found.get("corner"), bool):
+        ss["corner"] = found["corner"]
+        if found["corner"]:
+            filled.append("Corner")
+    if found.get("status") in ("Possession", "File"):
+        ss["status"] = "Possession" if found["status"] == "Possession" else "File (non-possession)"
+        filled.append(found["status"])
+    if isinstance(found.get("filer"), bool):
+        ss["filer"] = "Filer (on ATL)" if found["filer"] else "Non-filer"
+        filled.append("Filer" if found["filer"] else "Non-filer")
+    if found.get("electricity") in ("WAPDA", "Society grid"):
+        ss["elec"] = found["electricity"]; filled.append(found["electricity"])
+    if found.get("payment") in ("Cash", "Installments"):
+        ss["pay"] = "Cash (one time)" if found["payment"] == "Cash" else "Installments"
+        filled.append(found["payment"])
+    try:
+        ss["smart_budget"] = float(found.get("budget") or 0)
+    except (TypeError, ValueError):
+        ss["smart_budget"] = 0
+    engine = "AI" if key else "basic mode"
+    ss["smart_msg"] = (f"✅ Filled by {engine}: " + ", ".join(filled)) if filled else \
+        "🤔 I couldn't find plot details. Try: '5 marla corner plot in Block S, installments, non-filer'."
+
+# ----------------------------------------------------------------------------
+# MODE: DEALER (login) or BUYER (?mode=buyer&dealer=03XXXXXXXXX)
+# ----------------------------------------------------------------------------
+def hero(right_html=""):
+    st.markdown(
+        f"""<div class="hero"><div style="display:flex;justify-content:space-between;align-items:center;
+        flex-wrap:wrap;gap:10px"><div><h1>🏡 {html.escape(APP_NAME)}<span class="version">{APP_VERSION}</span></h1>
+        <p>{html.escape(APP_TAGLINE)}</p></div><div>{right_html}</div></div></div>""",
+        unsafe_allow_html=True)
+
+
 params = st.query_params
 dealers = load_dealers()
 buyer_mode = params.get("mode", "") == "buyer"
-link_dealer_id = norm_phone(params.get("dealer", ""))
-
-
-def title_block(subtitle: str):
-    st.markdown('<p class="main-title">🏡 PropCopilot PK</p>', unsafe_allow_html=True)
-    st.markdown(f'<p class="sub-title">{subtitle}</p>', unsafe_allow_html=True)
-
 
 if buyer_mode:
-    # Buyer link works only while that dealer's subscription is active
-    d = dealers.get(link_dealer_id)
+    d = dealers.get(norm_phone(params.get("dealer", "")))
     if not d or access_problem(d):
-        title_block("Agentic AI Real Estate Tax & Deal Assistant")
+        hero()
         st.error("This buyer link is not active. Please contact your property dealer.")
         st.stop()
-    active_dealer = d
+    active = d
 else:
     if st.session_state.dealer is None:
-        title_block("Agentic AI Real Estate Tax & Deal Assistant — Dealer Login")
-        col, _ = st.columns([1, 2])
-        with col:
+        hero('<span class="badge">🔐 Dealer Login</span>')
+        c1, c2 = st.columns([1, 1.3])
+        with c1:
             with st.form("login"):
-                phone_in = st.text_input("Your registered mobile number", placeholder="03XX XXXXXXX")
+                st.markdown("#### Welcome back 👋")
+                phone_in = st.text_input("Registered mobile number", placeholder="03XX XXXXXXX")
                 code_in = st.text_input("Dealer ID number", type="password")
-                ok = st.form_submit_button("Login", width="stretch")
+                ok = st.form_submit_button("Login", type="primary", width="stretch")
             if ok:
                 d = dealers.get(norm_phone(phone_in))
                 if not d:
@@ -406,352 +667,466 @@ else:
                 elif access_problem(d):
                     st.error(f"{access_problem(d)} To renew, contact {OWNER_CONTACT}.")
                 else:
+                    # fresh, blank screen for every login
+                    for k in list(st.session_state.keys()):
+                        del st.session_state[k]
                     st.session_state.dealer = d
                     st.rerun()
-            st.caption("Are you a buyer? Ask your dealer for the buyer link.")
+        with c2:
+            st.markdown(
+                """<div class="card"><h4 style="color:#0b6e4f;margin-top:0">Why dealers use it</h4>
+                <span class="pill">⚡ Quote in 30 seconds</span><span class="pill">🧾 FBR 236K / 236C</span>
+                <span class="pill">💳 Installment plans</span><span class="pill">🤖 AI assistant (Urdu/English)</span>
+                <span class="pill">📄 PDF quotes</span><span class="pill">💬 WhatsApp sharing</span>
+                <span class="pill">🗺️ Society map</span><p class="note" style="margin-top:12px">
+                Prices are set centrally by the admin, so every buyer sees fair, consistent rates.</p></div>""",
+                unsafe_allow_html=True)
+        st.caption(f"{APP_NAME} {APP_VERSION} · Buyer? Ask your dealer for the buyer link.")
         st.stop()
-    active_dealer = st.session_state.dealer
+    active = st.session_state.dealer
+
+is_admin = (not buyer_mode) and active.get("admin", False)
 
 # ----------------------------------------------------------------------------
 # HEADER
 # ----------------------------------------------------------------------------
-h1, h2 = st.columns([3, 2])
-with h1:
-    st.markdown('<p class="main-title">🏡 PropCopilot PK</p>', unsafe_allow_html=True)
-    st.markdown('<p class="sub-title">Agentic AI Real Estate Tax & Deal Assistant</p>', unsafe_allow_html=True)
-with h2:
-    st.markdown(f'<div style="text-align:right;margin-top:14px"><span class="dealer-badge">👤 '
-                f'{html.escape(active_dealer["name"])}</span></div>', unsafe_allow_html=True)
-    if buyer_mode:
-        st.markdown('<div style="text-align:right" class="note">Buyer view</div>', unsafe_allow_html=True)
-    else:
-        info = f"Access valid until {active_dealer['valid_until']}" if active_dealer["valid_until"] else ""
-        st.markdown(f'<div style="text-align:right" class="note">{info}</div>', unsafe_allow_html=True)
-        if st.button("Logout", key="logout"):
-            st.session_state.dealer = None
+role = "Buyer view" if buyer_mode else ("Admin" if is_admin else "Dealer")
+hero(f'<span class="badge">👤 {html.escape(active["name"])} · {role}</span>')
+if not buyer_mode:
+    hc1, hc2 = st.columns([5, 1])
+    with hc1:
+        if active["valid_until"]:
+            st.caption(f"Access valid until {active['valid_until']}")
+    with hc2:
+        if st.button("🚪 Logout", width="stretch"):
+            for k in list(st.session_state.keys()):
+                del st.session_state[k]
             st.rerun()
 
 # ----------------------------------------------------------------------------
-# SIDEBAR: PROPERTY INPUTS
+# SIDEBAR - everything starts blank
 # ----------------------------------------------------------------------------
+PICK = "Select..."
 with st.sidebar:
-    st.header("🔎 Property details")
-    soc_names = list(SOCIETIES.keys())
-    society = st.selectbox("1. Society", soc_names,
-                           format_func=lambda s: s if SOCIETIES[s]["active"] else f"{s}")
-    if not SOCIETIES[society]["active"]:
-        st.info("This society is coming soon. Showing Lahore Motorway City.")
-        society = soc_names[0]
+    st.markdown("## 🔎 Property details")
+    st.caption("Fill each step - the quote appears when all are selected.")
+    active_socs = [s for s, v in SOCIETIES.items() if v["active"]]
+    society = st.selectbox("1. Society", list(SOCIETIES.keys()), index=None, placeholder=PICK, key="society")
+    if society and not SOCIETIES[society]["active"]:
+        st.info("Coming soon - please choose Lahore Motorway City.")
+        society = None
 
-    blocks_df = st.session_state.rates[st.session_state.rates["Society"] == society]
-    sectors = sorted(blocks_df["Sector"].unique())
-    sector = st.selectbox("2. Sector", ["All sectors"] + sectors)
-    blk_options = blocks_df if sector == "All sectors" else blocks_df[blocks_df["Sector"] == sector]
-    block = st.selectbox("3. Block", list(blk_options["Block"]))
+    block = sector = None
+    if society:
+        bdf = RATES[RATES["Society"] == society]
+        sector = st.selectbox("2. Sector", ["All sectors"] + sorted(bdf["Sector"].unique()), index=None,
+                              placeholder=PICK, key="sector")
+        opts = bdf if sector in (None, "All sectors") else bdf[bdf["Sector"] == sector]
+        block = st.selectbox("3. Block", list(opts["Block"]), index=None, placeholder=PICK, key="block")
+    else:
+        st.selectbox("2. Sector", [], index=None, placeholder="Choose society first", disabled=True)
+        st.selectbox("3. Block", [], index=None, placeholder="Choose society first", disabled=True)
 
-    size = st.selectbox("4. Plot size (Marla / Kanal)", list(PLOT_SIZES.keys()), index=2)
-    st.caption(f"= {PLOT_SIZES[size] * SQFT_PER_MARLA:,.0f} sq ft")
+    size = st.selectbox("4. Plot size", list(PLOT_SIZES.keys()), index=None, placeholder=PICK, key="size")
+    if size:
+        st.caption(f"= {PLOT_SIZES[size] * SQFT_PER_MARLA:,.0f} sq ft")
 
-    st.markdown("**5. Plot location**")
-    corner = st.checkbox("Corner plot")
-    position = st.radio("Position", ["Middle / inner street", "Facing main road / boulevard", "Park facing"],
-                        label_visibility="collapsed")
+    position = st.radio("5. Plot location", ["Middle / inner street", "Facing main road / boulevard",
+                                             "Park facing"], index=None, key="position")
+    corner = st.checkbox("Corner plot", key="corner")
+    status_raw = st.radio("6. Possession or file", ["Possession", "File (non-possession)"], index=None,
+                          horizontal=True, key="status")
+    filer_raw = st.radio("7. Buyer tax status", ["Filer (on ATL)", "Non-filer"], index=None, horizontal=True,
+                         key="filer")
+    electricity = st.radio("8. Electricity", ["WAPDA", "Society grid"], index=None, horizontal=True, key="elec")
+    if block and electricity == "WAPDA" and not block_info(society, block)[1]:
+        st.caption("⚠️ WAPDA may not be available in this block yet - confirm with the society.")
+    pay_raw = st.radio("9. Payment", ["Cash (one time)", "Installments"], index=None, horizontal=True, key="pay")
 
-    status = st.radio("6. Possession or file", ["Possession", "File (non-possession)"], horizontal=True)
-    status = "Possession" if status == "Possession" else "File"
-
-    buyer_filer = st.radio("7. Buyer tax status", ["Filer (on ATL)", "Non-filer"], horizontal=True) \
-        .startswith("Filer")
-
-    _, wapda_ok, _ = block_rate(society, block)
-    elec_opts = ["WAPDA", "Society grid"] if wapda_ok else ["Society grid", "WAPDA"]
-    electricity = st.radio("8. Electricity", elec_opts, horizontal=True)
-    if not wapda_ok and electricity == "WAPDA":
-        st.caption("⚠️ WAPDA may not be available in this block yet — confirm with the society.")
-
-    payment = st.radio("9. Payment", ["Cash (one time)", "Installments"], horizontal=True)
-    payment = "Cash" if payment.startswith("Cash") else "Installments"
-
+    margin = 0.0
+    if not buyer_mode:
+        lim = S["dealer_margin"] * 100
+        margin = st.slider(f"Your price adjustment (±{lim:.0f}% allowed)", -lim, lim, 0.0, 0.5,
+                           key="margin") / 100
     with st.expander("More options"):
-        include_taxes = st.checkbox("Include FBR tax & stamp duty", value=True,
-                                    help="For files, FBR taxes are usually paid later at transfer/registry.")
-        include_commission = st.checkbox("Include dealer commission", value=not buyer_mode)
-        seller_filer = st.checkbox("Seller is a filer", value=True)
+        include_taxes = st.checkbox("Include FBR tax & stamp duty", value=True, key="taxes")
+        include_commission = st.checkbox("Include dealer commission", value=not buyer_mode, key="comm")
+        seller_filer = st.checkbox("Seller is a filer", value=True, key="sfiler")
+    st.markdown("---")
+    st.caption(f"{APP_NAME} {APP_VERSION} · {VERSION_DATE}")
 
-inputs = dict(society=society, block=block, size=size, corner=corner, position=position, status=status,
-              buyer_filer=buyer_filer, electricity=electricity, payment=payment, include_taxes=include_taxes,
-              include_commission=include_commission, seller_filer=seller_filer)
-q = calculate(inputs)
+required = {"Society": society, "Block": block, "Plot size": size, "Location": position,
+            "Possession/file": status_raw, "Tax status": filer_raw, "Electricity": electricity,
+            "Payment": pay_raw}
+missing = [k for k, v in required.items() if not v]
+ready = not missing
 
-if "quote_id" not in st.session_state:
-    st.session_state.quote_id = f"PC-{random.randint(10000, 99999)}"
+q = None
+if ready:
+    q = calculate(dict(society=society, block=block, size=size, corner=corner, position=position,
+                       status="Possession" if status_raw == "Possession" else "File",
+                       buyer_filer=filer_raw.startswith("Filer"), electricity=electricity,
+                       payment="Cash" if pay_raw.startswith("Cash") else "Installments", margin=margin,
+                       include_taxes=include_taxes, include_commission=include_commission,
+                       seller_filer=seller_filer))
 quote_id = st.session_state.quote_id
+
+
+def welcome(msg="Start by choosing your property details in the left panel."):
+    done = len(required) - len(missing)
+    st.markdown(
+        f"""<div class="welcome"><h2>👈 {msg}</h2>
+        <p class="note">{done} of {len(required)} steps done</p>
+        {''.join(f'<span class="step">{k}</span>' for k in missing)}</div>""",
+        unsafe_allow_html=True)
+    st.progress(done / len(required))
+
 
 # ----------------------------------------------------------------------------
 # TABS
 # ----------------------------------------------------------------------------
-tab_names = ["💰 Quote & Tax", "🏘️ Block Comparison", "🤖 AI Assistant", "📲 Share / Deal Sheet"]
+# ----------------------------------------------------------------------------
+# SMART FILL BOX
+# ----------------------------------------------------------------------------
+with st.container(border=True):
+    st.markdown("#### ✨ Tell the AI what the buyer wants")
+    sc1, sc2 = st.columns([5, 1])
+    with sc1:
+        st.text_input("smart", key="smart_text", label_visibility="collapsed",
+                      placeholder="e.g. 5 marla corner plot Block S, WAPDA, installments, buyer non filer")
+    with sc2:
+        st.button("✨ Fill for me", type="primary", width="stretch", on_click=smart_fill)
+    if st.session_state.get("smart_msg"):
+        st.caption(st.session_state.smart_msg)
+        if missing and "✅" in st.session_state.smart_msg:
+            st.caption("Still needed: " + ", ".join(missing) + " - choose them in the left panel.")
+        if st.session_state.get("smart_budget"):
+            st.caption(f"Budget noted: {pkr(st.session_state.smart_budget)} - see the Compare Blocks tab.")
+
+names = ["💰 Quote & Tax", "🏘️ Compare Blocks", "🤖 AI Chat", "🗺️ Society Map", "📲 Share Quote"]
 if not buyer_mode:
-    tab_names += ["⚙️ Rates & Settings", "🔗 Buyer Link"]
-tabs = st.tabs(tab_names)
+    names.append("🔗 Buyer Link")
+if is_admin:
+    names.append("🛡️ Admin")
+tabs = st.tabs(names)
 
-# --- TAB 1: QUOTE -------------------------------------------------------------
+# --- QUOTE ---------------------------------------------------------------------
 with tabs[0]:
-    c1, c2 = st.columns([3, 2])
-    with c1:
-        st.subheader(f"{q['block']} · {q['size']} · {q['society']}")
-        st.markdown(
-            f"""<div class="price-box">
-            <div>Plot price ({q['payment'].lower()})</div>
-            <h2>{pkr(q['deal_price'])}</h2>
-            <div style="margin-top:8px">Total cost to buyer incl. taxes & fees:</div>
-            <h2>{pkr(q['buyer_total'])}</h2></div>""",
-            unsafe_allow_html=True,
-        )
-        if q["plan"]:
-            p = q["plan"]
-            m1, m2, m3 = st.columns(3)
-            m1.metric("Down payment", short_pkr(p["down"]))
-            m2.metric(f"Monthly × {p['months']}", short_pkr(p["monthly"]))
-            m3.metric("At possession", short_pkr(p["at_possession"]))
-        if q["filer_saving"] > 0:
-            st.warning(f"💡 Buyer is a non-filer. Becoming a filer could save about **{pkr(q['filer_saving'])}** "
-                       f"in 236K tax on this deal.")
+    if not ready:
+        welcome()
+    else:
+        c1, c2 = st.columns([3, 2])
+        with c1:
+            st.markdown(f"### {q['block']} · {q['size']}")
+            st.markdown(f'<span class="pill">{q["society"]}</span><span class="pill">{q["status"]}</span>'
+                        f'<span class="pill">{q["position"]}</span>'
+                        f'{"<span class=pill>Corner</span>" if q["corner"] else ""}'
+                        f'<span class="pill">{q["electricity"]}</span><span class="pill">{q["payment"]}</span>',
+                        unsafe_allow_html=True)
+            st.markdown(
+                f"""<div class="price-card" style="margin-top:12px">
+                <div class="lbl">Official price (set by admin)</div><div class="mid">{pkr(q['official_deal'])}</div>
+                <div class="lbl" style="margin-top:8px">Dealer's offer ({q['margin']*100:+.1f}%)</div>
+                <div class="mid">{pkr(q['deal_price'])}</div>
+                <div class="lbl" style="margin-top:10px">Total cost to buyer incl. taxes & fees</div>
+                <div class="big">{pkr(q['buyer_total'])}</div></div>""", unsafe_allow_html=True)
+            if q["plan"]:
+                p = q["plan"]
+                st.write("")
+                m1, m2, m3 = st.columns(3)
+                m1.metric("Down payment", short_pkr(p["down"]))
+                m2.metric(f"Monthly × {p['months']}", short_pkr(p["monthly"]))
+                m3.metric("At possession", short_pkr(p["at_possession"]))
+            if q["filer_saving"] > 0:
+                st.warning(f"💡 Buyer is a non-filer. Becoming a filer could save about "
+                           f"**{pkr(q['filer_saving'])}** in 236K tax.")
+        with c2:
+            st.markdown("**How the price was built**")
+            rows = [("Official rate", f"{pkr(q['rate'])} / marla"), ("Base price", pkr(q["base"]))]
+            rows += [(lbl, f"+{f*100:.0f}%") for lbl, f in q["adjustments"]]
+            if q["status"] == "File":
+                rows.append(("File (non-possession)", f"× {S['file_factor']:.2f}"))
+            if q["margin"]:
+                rows.append(("Dealer adjustment", f"{q['margin']*100:+.1f}%"))
+            if q["payment"] == "Installments":
+                rows.append(("Installment premium", f"+{S['installment_premium']*100:.0f}%"))
+            st.dataframe(pd.DataFrame(rows, columns=["Item", "Value"]), hide_index=True, width="stretch")
+            st.markdown("**Buyer costs**")
+            st.dataframe(pd.DataFrame([
+                ("Plot price", pkr(q["deal_price"])),
+                (f"FBR 236K ({q['k_rate']*100:.2f}%)", pkr(q["buyer_tax"])),
+                (f"Stamp duty ({S['stamp_duty']*100:.1f}%)", pkr(q["stamp"])),
+                ("Transfer fee (est.)", pkr(q["transfer"])),
+                (f"Commission ({S['commission']*100:.1f}%)", pkr(q["commission"])),
+                ("TOTAL", pkr(q["buyer_total"]))], columns=["Item", "Amount"]), hide_index=True, width="stretch")
+            if not buyer_mode:
+                st.caption(f"Seller side: FBR 236C ({q['seller_rate']*100:.2f}%) = {pkr(q['seller_tax'])}")
+        updated = get_secret(["settings", "rates_updated"], RATES_UPDATED)
+        st.markdown(f'<p class="note">📊 Rates source: {RATES_SOURCE} · last updated {html.escape(str(updated))} '
+                    'by the admin. Estimates only. FBR charges tax on the higher of FBR valuation and declared value '
+                    '- verify rates on FBR IRIS before every deal.</p>', unsafe_allow_html=True)
 
-    with c2:
-        st.markdown("**How the price was built**")
-        rows = [("Base rate", f"{pkr(q['rate'])} / marla"),
-                ("Base price", pkr(q["base"]))]
-        for label, frac in q["adjustments"]:
-            rows.append((label, f"+{frac*100:.0f}%"))
-        if q["status"] == "File":
-            rows.append(("File (non-possession)", f"× {S['file_factor']:.2f}"))
-        rows.append(("Cash price", pkr(q["cash_price"])))
-        if q["payment"] == "Installments":
-            rows.append(("Installment premium", f"+{S['installment_premium']*100:.0f}%"))
-        st.table(pd.DataFrame(rows, columns=["Item", "Value"]))
-
-    st.markdown("**Buyer costs**")
-    st.table(pd.DataFrame([
-        ("Plot price", pkr(q["deal_price"])),
-        (f"FBR 236K advance tax ({q['k_rate']*100:.2f}%)", pkr(q["buyer_tax"])),
-        (f"Stamp duty ({S['stamp_duty']*100:.1f}%)", pkr(q["stamp"])),
-        ("Society transfer fee (estimate)", pkr(q["transfer"])),
-        (f"Dealer commission ({S['commission']*100:.1f}%)", pkr(q["commission"])),
-        ("TOTAL", pkr(q["buyer_total"])),
-    ], columns=["Item", "Amount"]))
-
-    if not buyer_mode:
-        st.markdown("**Seller side (for dealer)**")
-        st.write(f"FBR 236C seller tax ({q['seller_rate']*100:.2f}%): **{pkr(q['seller_tax'])}**  ·  "
-                 f"Seller is {'a filer' if seller_filer else 'a non-filer'}")
-
-    st.markdown('<p class="note">Estimates only. Rates researched Dec 2026 (Zameen price index, '
-                'society payment plans, Finance Act 2026 tax rates). FBR charges tax on the higher of FBR '
-                'valuation and declared value — verify rates on FBR IRIS before every deal.</p>',
-                unsafe_allow_html=True)
-
-# --- TAB 2: BLOCK COMPARISON --------------------------------------------------
-with tabs[1]:
-    st.subheader(f"All blocks in {society} — {size}")
+# --- COMPARE -------------------------------------------------------------------
+comp_df = pd.DataFrame()
+if society and size:
     comp = []
-    for blk in st.session_state.rates[st.session_state.rates["Society"] == society]["Block"]:
-        r = calculate({**inputs, "block": blk, "payment": "Cash"})
-        ri = calculate({**inputs, "block": blk, "payment": "Installments"})
-        comp.append({"Block": blk, "Sector": r["sector"], "Cash price": round(r["deal_price"]),
-                     "Total with taxes": round(r["buyer_total"]),
-                     "Monthly installment": round(ri["plan"]["monthly"]),
+    base_inp = dict(society=society, size=size, corner=corner, position=position or "Middle / inner street",
+                    status="File" if status_raw == "File (non-possession)" else "Possession",
+                    buyer_filer=(filer_raw or "Filer").startswith("Filer"), electricity=electricity or "Society grid",
+                    include_taxes=include_taxes, include_commission=include_commission, seller_filer=seller_filer)
+    for blk in RATES[RATES["Society"] == society]["Block"]:
+        rc = calculate({**base_inp, "block": blk, "payment": "Cash"})
+        ri = calculate({**base_inp, "block": blk, "payment": "Installments"})
+        comp.append({"Block": blk, "Sector": rc["sector"], "Cash price": round(rc["deal_price"]),
+                     "Total with taxes": round(rc["buyer_total"]), "Monthly installment": round(ri["plan"]["monthly"]),
                      "Down payment": round(ri["plan"]["down"])})
     comp_df = pd.DataFrame(comp).sort_values("Cash price")
-    budget = st.number_input("Buyer budget (PKR, total incl. taxes) — 0 to ignore", min_value=0,
-                             value=0, step=500_000)
-    show = comp_df if budget == 0 else comp_df[comp_df["Total with taxes"] <= budget]
-    if show.empty:
-        st.info("No block fits this budget for this size. Try a smaller plot or installments.")
+
+with tabs[1]:
+    if comp_df.empty:
+        welcome("Choose a society and plot size to compare blocks.")
     else:
-        st.dataframe(show.style.format({c: "{:,.0f}" for c in show.columns if c not in ("Block", "Sector")}),
-                     width="stretch", hide_index=True)
-        st.bar_chart(show.set_index("Block")["Cash price"])
+        st.markdown(f"### All blocks · {size}")
+        budget = st.number_input("Buyer budget (PKR, total incl. taxes) - 0 to show all", min_value=0,
+                                 value=int(st.session_state.get("smart_budget", 0)), step=500_000)
+        show = comp_df if budget == 0 else comp_df[comp_df["Total with taxes"] <= budget]
+        if show.empty:
+            st.info("No block fits this budget. Try a smaller plot or installments.")
+        else:
+            st.dataframe(show.style.format({c: "{:,.0f}" for c in show.columns if c not in ("Block", "Sector")}),
+                         width="stretch", hide_index=True)
+            st.bar_chart(show.set_index("Block")["Cash price"], color="#12946b")
 
-# --- TAB 3: AI ASSISTANT ------------------------------------------------------
+# --- AI CHAT -------------------------------------------------------------------
 with tabs[2]:
-    st.subheader("🤖 AI Property Assistant")
-    st.caption("Ask in English or Urdu, e.g. 'Which block is best for 60 lakh on installments?'")
-    question = st.text_area("Your question", height=90)
-    if st.button("Ask", type="primary") and question.strip():
-        groq_key = get_secret(["GROQ_API_KEY"])
-        context = (
-            f"Society: {society}. Current quote: {quote_text(q, active_dealer['name'], quote_id)}\n\n"
-            f"Block comparison for {size} (cash price PKR):\n"
-            + comp_df[["Block", "Sector", "Cash price", "Monthly installment"]].to_string(index=False)
-        )
-        system_prompt = ("You are PropCopilot PK, a helpful assistant for Pakistani property dealers and "
-                         "buyers. Use only the data given. Answer briefly in the language of the question. "
-                         "Remind users prices are estimates and you are not a financial or tax advisor.")
-        user_prompt = f"DATA:\n{context}\n\nQUESTION: {question}"
+    st.markdown("### 🤖 AI Property Assistant")
+    st.caption("Chat in English or Urdu. It remembers the conversation and uses the official prices.")
+    groq_key = get_secret(["GROQ_API_KEY"])
+    if st.button("🧹 New conversation"):
+        st.session_state.chat = []
+    chat_box = st.container(height=420)
+    with chat_box:
+        if not st.session_state.chat:
+            st.markdown("👋 *Assalam o Alaikum! Ask me e.g. 'Which block is best for 60 lakh on installments?'*")
+        for m in st.session_state.chat:
+            with st.chat_message(m["role"], avatar="🧑" if m["role"] == "user" else "🏡"):
+                st.markdown(m["content"])
+    prompt = st.chat_input("Type your question...")
+    if prompt:
+        st.session_state.chat.append({"role": "user", "content": prompt})
+        data = []
+        if q:
+            data.append("CURRENT QUOTE:\n" + quote_text(q, active["name"], quote_id))
+        if not comp_df.empty:
+            data.append(f"BLOCK COMPARISON ({size}, PKR):\n" +
+                        comp_df[["Block", "Sector", "Cash price", "Total with taxes", "Monthly installment"]]
+                        .to_string(index=False))
+        else:
+            data.append("OFFICIAL RATES PER MARLA (PKR):\n" +
+                        RATES[["Block", "Sector", "Rate per Marla (PKR)"]].to_string(index=False))
+        data.append(f"Taxes: 236K filer {S['k236_filer']*100:.2f}%, non-filer from "
+                    f"{S['k236_nonfiler_upto_50m']*100:.1f}%; 236C filer {S['c236_filer']*100:.2f}%.")
+        system = ("You are the AI assistant of " + APP_NAME + ", helping Pakistani property dealers and buyers. "
+                  "Use only the data below for prices. Keep answers short and practical, in the user's language "
+                  "(English, Urdu or Roman Urdu). Remind that prices are estimates and you are not a financial "
+                  "or tax advisor when giving advice.\n\n" + "\n\n".join(data))
         if groq_key:
-            import requests
-
-            headers = {"Authorization": f"Bearer {groq_key}", "Content-Type": "application/json"}
-            models = [get_secret(["GROQ_MODEL"]), "llama-3.3-70b-versatile", "openai/gpt-oss-120b",
-                      "llama-3.1-8b-instant"]
-            answer, last_err = None, ""
-            with st.spinner("Thinking..."):
-                for model in [m for m in models if m]:
+            msgs = [{"role": "system", "content": system}] + st.session_state.chat[-12:]
+            answer, err = None, ""
+            with chat_box, st.spinner("Thinking..."):
+                for model in [get_secret(["GROQ_MODEL"]), "llama-3.3-70b-versatile", "openai/gpt-oss-120b",
+                              "llama-3.1-8b-instant"]:
+                    if not model:
+                        continue
                     try:
-                        r = requests.post(
-                            "https://api.groq.com/openai/v1/chat/completions", headers=headers, timeout=60,
-                            json={"model": model, "max_tokens": 700, "temperature": 0.3,
-                                  "messages": [{"role": "system", "content": system_prompt},
-                                               {"role": "user", "content": user_prompt}]})
+                        r = requests.post("https://api.groq.com/openai/v1/chat/completions", timeout=60,
+                                          headers={"Authorization": f"Bearer {groq_key}"},
+                                          json={"model": model, "messages": msgs, "max_tokens": 700,
+                                                "temperature": 0.3})
                         if r.status_code == 200:
                             answer = r.json()["choices"][0]["message"]["content"]
                             break
-                        last_err = f"{r.status_code}: {r.text[:200]}"
+                        err = f"{r.status_code}: {r.text[:150]}"
                         if r.status_code in (401, 403):
-                            break  # bad key - no point trying other models
+                            break
                     except Exception as e:
-                        last_err = str(e)
-            if answer:
-                st.markdown(answer)
-            elif last_err.startswith(("401", "403")):
-                st.error("Groq says the API key is not valid. Check GROQ_API_KEY in Secrets.")
-            else:
-                st.error(f"Groq AI error: {last_err}")
+                        err = str(e)
+            if not answer:
+                answer = ("⚠️ The API key in Secrets is not valid." if err.startswith(("401", "403"))
+                          else f"⚠️ AI service error: {err}")
         else:
-            # Rule-based fallback so the app works without an API key
-            import re
-
-            nums = re.findall(r"(\d+(?:\.\d+)?)\s*(lakh|lac|crore|cr)?", question.lower())
+            nums = re.findall(r"(\d+(?:\.\d+)?)\s*(lakh|lac|crore|cr)?", prompt.lower())
             budget_guess = 0
             for n, unit in nums:
-                v = float(n)
-                if unit in ("crore", "cr"):
-                    v *= 10_000_000
-                elif unit in ("lakh", "lac"):
-                    v *= 100_000
+                v = float(n) * (10_000_000 if unit in ("crore", "cr") else 100_000 if unit in ("lakh", "lac") else 1)
                 budget_guess = max(budget_guess, v)
-            if budget_guess > 0:
+            if comp_df.empty:
+                answer = "Please choose a society and plot size first, then ask again."
+            elif budget_guess:
                 fit = comp_df[comp_df["Total with taxes"] <= budget_guess]
-                if fit.empty:
-                    st.write(f"For about {pkr(budget_guess)} no {size} plot fits in cash. "
-                             f"Try a smaller size or installments — cheapest down payment is "
-                             f"{pkr(comp_df['Down payment'].min())}.")
-                else:
-                    best = fit.iloc[-1]
-                    st.write(f"With about {pkr(budget_guess)}, the best {size} option is **{best['Block']}** "
-                             f"(total {pkr(best['Total with taxes'])}). Other options: "
-                             f"{', '.join(fit['Block'].iloc[:-1]) or 'none'}.")
+                answer = (f"With {pkr(budget_guess)}, the best {size} option is **{fit.iloc[-1]['Block']}**."
+                          if not fit.empty else f"No {size} plot fits {pkr(budget_guess)} in cash. Try installments.")
             else:
-                cheapest = comp_df.iloc[0]
-                st.write(f"Cheapest {size} block: **{cheapest['Block']}** at {pkr(cheapest['Cash price'])}. "
-                         f"Mention your budget (e.g. '50 lakh') for a recommendation.")
-            st.caption("Basic mode. Add GROQ_API_KEY in Secrets for full AI answers.")
+                answer = f"Cheapest {size} block: **{comp_df.iloc[0]['Block']}**. Tell me your budget, e.g. '50 lakh'."
+            answer += "\n\n_Basic mode - add GROQ_API_KEY in Secrets for full AI chat._"
+        st.session_state.chat.append({"role": "assistant", "content": answer})
+        st.rerun()
 
-# --- TAB 4: SHARE / DEAL SHEET ------------------------------------------------
+# --- MAP -----------------------------------------------------------------------
 with tabs[3]:
-    st.subheader("📲 Deal sheet (English + Urdu)")
-    text = quote_text(q, active_dealer["name"], quote_id)
-    st.text_area("Quote text", text, height=420)
-    col_a, col_b = st.columns(2)
-    with col_a:
-        if buyer_mode:
-            if active_dealer["whatsapp"]:
-                st.link_button("💬 Send this quote to the dealer on WhatsApp",
-                               wa_link(active_dealer["whatsapp"], text), width="stretch")
-            else:
-                st.info("Dealer WhatsApp number is not set.")
+    soc_for_map = society or active_socs[0]
+    info = SOCIETIES[soc_for_map]
+    st.markdown(f"### 🗺️ {soc_for_map}")
+    target = f"{soc_for_map.split(' (')[0]} {block}" if block else info["map_query"]
+    mc1, mc2 = st.columns([3, 1])
+    with mc2:
+        map_type = st.radio("Map view", ["Satellite", "Road map"], key="maptype")
+        st.link_button("📍 Open in Google Maps",
+                       f"https://www.google.com/maps/search/?api=1&query={urllib.parse.quote(target)}",
+                       width="stretch")
+        st.caption("Use + / - to zoom and drag to move around the society.")
+    with mc1:
+        t = "k" if map_type == "Satellite" else "m"
+        map_url = (f"https://maps.google.com/maps?q={urllib.parse.quote(info['map_query'])}"
+                   f"&t={t}&z=15&output=embed")
+        if hasattr(st, "iframe"):
+            st.iframe(map_url, height=460)
         else:
-            buyer_no = st.text_input("Buyer WhatsApp number (e.g. 03001234567)")
-            st.link_button("💬 Share on WhatsApp", wa_link(buyer_no, text), width="stretch")
-    with col_b:
-        st.download_button("⬇️ Download quote (print to PDF)", quote_html(q, active_dealer["name"], quote_id),
-                           file_name=f"{quote_id}.html", mime="text/html", width="stretch")
-    if st.button("💾 Save to today's quote list"):
-        st.session_state.history.append({"Quote": quote_id, "Block": q["block"], "Size": q["size"],
-                                         "Payment": q["payment"], "Total": round(q["buyer_total"]),
-                                         "Time": dt.datetime.now().strftime("%H:%M")})
-        st.session_state.quote_id = f"PC-{random.randint(10000, 99999)}"
-        st.success("Saved. A new quote number is ready.")
-    if st.session_state.history:
-        st.dataframe(pd.DataFrame(st.session_state.history), hide_index=True, width="stretch")
-        st.caption("This list clears when the app restarts.")
+            components.iframe(map_url, height=460)
+    plan = info.get("plan_image")
+    st.markdown("#### Official master plan (blocks & plots)")
+    if plan and os.path.exists(plan):
+        st.image(plan, width="stretch")
+    else:
+        st.info("The official master plan will appear here once the admin adds it "
+                "(file `assets/lmc_master_plan.jpg` in GitHub).")
 
-# --- TAB 5 & 6: DEALER ONLY ---------------------------------------------------
+# --- SHARE ---------------------------------------------------------------------
+with tabs[4]:
+    if not ready:
+        welcome("Complete the property details to create a quote to share.")
+    else:
+        text = quote_text(q, active["name"], quote_id)
+        st.markdown(f"### 📲 Quote {quote_id}")
+        s1, s2 = st.columns([1, 1])
+        with s1:
+            st.markdown('<div class="card">', unsafe_allow_html=True)
+            st.markdown("**📄 PDF quote**")
+            st.download_button("⬇️ Download PDF", quote_pdf(q, active["name"], quote_id),
+                               file_name=f"{quote_id}.pdf", mime="application/pdf", type="primary",
+                               width="stretch")
+            st.caption("Attach this PDF in WhatsApp, email or print it.")
+            st.markdown("</div>", unsafe_allow_html=True)
+        with s2:
+            st.markdown('<div class="card">', unsafe_allow_html=True)
+            st.markdown("**💬 WhatsApp**")
+            if buyer_mode:
+                st.link_button("Send this quote to my dealer", wa_link(active["whatsapp"], text),
+                               type="primary", width="stretch")
+            else:
+                buyer_no = st.text_input("Buyer's WhatsApp number", placeholder="03XX XXXXXXX", key="buyer_no")
+                valid = len(norm_phone(buyer_no)) == 11
+                if buyer_no and not valid:
+                    st.caption("⚠️ Enter an 11-digit number like 03001234567")
+                st.link_button("Send to buyer on WhatsApp", wa_link(buyer_no if valid else "", text),
+                               type="primary", width="stretch", disabled=not valid)
+                st.caption("Opens the buyer's chat with the quote typed in - just press Send.")
+            st.markdown("</div>", unsafe_allow_html=True)
+        with st.expander("Preview / copy quote text"):
+            st.code(text, language=None)
+        if st.button("💾 Save to today's quote list"):
+            st.session_state.history.append({"Quote": quote_id, "Date": f"{dt.date.today():%d-%m-%Y}",
+                                             "Time": dt.datetime.now().strftime("%H:%M"),
+                                             "Buyer number": st.session_state.get("buyer_no", ""),
+                                             "Block": q["block"], "Size": q["size"], "Status": q["status"],
+                                             "Payment": q["payment"], "Price": round(q["deal_price"]),
+                                             "Total with taxes": round(q["buyer_total"])})
+            st.session_state.quote_id = f"PC-{random.randint(10000, 99999)}"
+            st.toast("Saved ✅ New quote number ready")
+            st.rerun()
+        if st.session_state.history:
+            hist = pd.DataFrame(st.session_state.history)
+            st.dataframe(hist, hide_index=True, width="stretch")
+            st.download_button("📊 Download today's quotes (opens in Excel)", hist.to_csv(index=False).encode("utf-8-sig"),
+                               file_name=f"quotes_{dt.date.today():%Y-%m-%d}.csv", mime="text/csv")
+            st.caption("Download before logging out - the list clears when you log out.")
+
+# --- BUYER LINK ----------------------------------------------------------------
 if not buyer_mode:
-    with tabs[4]:
-        st.subheader("⚙️ Block rates")
-        st.caption("Edit rates per marla after checking the market. Changes apply until the app restarts — "
-                   "to make them permanent, update the numbers in app.py on GitHub.")
-        edited = st.data_editor(st.session_state.rates, width="stretch", hide_index=True,
-                                num_rows="dynamic", key="rates_editor")
-        if st.button("Apply rate changes"):
-            st.session_state.rates = edited
-            st.rerun()
-
-        st.subheader("Price adjustments (%)")
-        a1, a2, a3 = st.columns(3)
-        S["corner_premium"] = a1.number_input("Corner premium %", 0.0, 50.0, S["corner_premium"] * 100) / 100
-        S["main_road_premium"] = a2.number_input("Main road premium %", 0.0, 50.0, S["main_road_premium"] * 100) / 100
-        S["park_premium"] = a3.number_input("Park facing premium %", 0.0, 50.0, S["park_premium"] * 100) / 100
-        S["wapda_premium"] = a1.number_input("WAPDA premium %", 0.0, 30.0, S["wapda_premium"] * 100) / 100
-        S["file_factor"] = a2.number_input("File price as % of possession", 10.0, 100.0,
-                                           S["file_factor"] * 100) / 100
-        S["installment_premium"] = a3.number_input("Installment premium %", 0.0, 50.0,
-                                                   S["installment_premium"] * 100) / 100
-        S["down_payment"] = a1.number_input("Down payment %", 0.0, 100.0, S["down_payment"] * 100) / 100
-        S["possession_payment"] = a2.number_input("Possession payment %", 0.0, 100.0,
-                                                  S["possession_payment"] * 100) / 100
-        S["installment_months"] = a3.number_input("Installment months", 1, 120, int(S["installment_months"]))
-
-        st.subheader("Taxes & fees (%)")
-        t1, t2, t3 = st.columns(3)
-        S["k236_filer"] = t1.number_input("236K filer %", 0.0, 30.0, S["k236_filer"] * 100, 0.05) / 100
-        S["k236_nonfiler_upto_50m"] = t2.number_input("236K non-filer ≤5 Cr %", 0.0, 30.0,
-                                                      S["k236_nonfiler_upto_50m"] * 100, 0.5) / 100
-        S["k236_nonfiler_50_100m"] = t3.number_input("236K non-filer 5–10 Cr %", 0.0, 30.0,
-                                                     S["k236_nonfiler_50_100m"] * 100, 0.5) / 100
-        S["k236_nonfiler_above_100m"] = t1.number_input("236K non-filer >10 Cr %", 0.0, 30.0,
-                                                        S["k236_nonfiler_above_100m"] * 100, 0.5) / 100
-        S["c236_filer"] = t2.number_input("236C seller filer %", 0.0, 30.0, S["c236_filer"] * 100, 0.05) / 100
-        S["c236_nonfiler"] = t3.number_input("236C seller non-filer %", 0.0, 30.0, S["c236_nonfiler"] * 100, 0.5) / 100
-        S["stamp_duty"] = t1.number_input("Stamp duty %", 0.0, 10.0, S["stamp_duty"] * 100, 0.1) / 100
-        S["commission"] = t2.number_input("Dealer commission %", 0.0, 10.0, S["commission"] * 100, 0.1) / 100
-        S["transfer_fee_per_marla"] = t3.number_input("Transfer fee per marla (PKR)", 0, 200_000,
-                                                      int(S["transfer_fee_per_marla"]), 500)
-        if st.button("Reset all to defaults"):
-            st.session_state.settings = DEFAULT_SETTINGS.copy()
-            st.rerun()
-
     with tabs[5]:
-        st.subheader("🔗 Share the app with a buyer")
-        app_url = st.text_input("Your app address (copy it from the browser bar)",
-                                placeholder="https://propcopilot-pk.streamlit.app")
+        st.markdown("### 🔗 Share the app with your buyer")
+        app_url = st.text_input("Your app address (copy from the browser bar)",
+                                placeholder="https://your-app.streamlit.app", key="app_url")
         if app_url:
-            link = f"{app_url.rstrip('/')}/?mode=buyer&dealer={urllib.parse.quote(active_dealer['id'])}"
-            st.code(link)
+            link = f"{app_url.rstrip('/')}/?mode=buyer&dealer={active['id']}"
+            st.code(link, language=None)
             st.link_button("💬 Send buyer link on WhatsApp",
                            wa_link("", f"Assalam o Alaikum! Check plot prices and taxes here: {link}"))
-            st.caption("Buyers see your name, can't see the Rates tab or seller tax, and can send their "
-                       "quote straight to your WhatsApp.")
+            st.caption("Buyers see official prices and your name, and can send their quote to your WhatsApp.")
+
+# --- ADMIN ---------------------------------------------------------------------
+if is_admin:
+    with tabs[6]:
+        st.markdown("### 🛡️ Admin · Official prices")
+        st.caption("Only the admin sees this. Dealers can change prices only within the allowed margin.")
+        st.markdown("**1. Block rates per marla**")
+        edit = st.data_editor(RATES[["Society", "Sector", "Block", "Rate per Marla (PKR)"]], hide_index=True,
+                              width="stretch", disabled=["Society", "Sector", "Block"], key="admin_rates")
+        st.markdown("**2. Rules, margins and taxes**")
+        new_settings = {}
+        cols = st.columns(3)
+        for i, (k, v) in enumerate(S.items()):
+            with cols[i % 3]:
+                if k in NOT_PERCENT:
+                    new_settings[k] = float(st.number_input(SETTING_LABELS[k], value=float(v), step=1.0, key=f"s_{k}"))
+                else:
+                    new_settings[k] = st.number_input(SETTING_LABELS[k], value=round(v * 100, 3), step=0.25,
+                                                      key=f"s_{k}") / 100
+        b1, b2 = st.columns(2)
+        if b1.button("👀 Preview changes (this session only)", width="stretch"):
+            st.session_state.admin_rates_preview = dict(zip(edit["Block"], edit["Rate per Marla (PKR)"]))
+            st.session_state.admin_settings_preview = new_settings
+            st.rerun()
+        if b2.button("↩️ Clear preview", width="stretch"):
+            st.session_state.pop("admin_rates_preview", None)
+            st.session_state.pop("admin_settings_preview", None)
+            st.rerun()
+        st.markdown("**3. Make it permanent for all dealers**")
+        st.caption("Copy this text, open Streamlit → ⋮ → Settings → Secrets, replace any old [settings] and "
+                   "[rates] sections with it, keep your [[dealers]] blocks, and Save.")
+        toml = "[settings]\n" + "\n".join(f"{k} = {round(v, 5)}" for k, v in new_settings.items())
+        toml += "\n\n[rates]\n" + "\n".join(f'"{b}" = {int(r)}' for b, r in
+                                            zip(edit["Block"], edit["Rate per Marla (PKR)"]))
+        st.code(toml, language="toml")
+        st.markdown("**Registered dealers**")
+        st.dataframe(pd.DataFrame([{"Name": v["name"], "Phone": v["id"], "Valid until": v["valid_until"] or "-",
+                                    "Active": v["active"], "Admin": v["admin"]} for v in dealers.values()]),
+                     hide_index=True, width="stretch")
 
 st.markdown("---")
-st.markdown(f'<p class="note" style="text-align:center">© 2026 PropCopilot PK · '
-            f'{html.escape(active_dealer["name"])} · Intelligent Real Estate Solutions</p>',
-            unsafe_allow_html=True)
+st.markdown(f'<p class="note" style="text-align:center">© 2026 {APP_NAME} {APP_VERSION} · '
+            f'{html.escape(active["name"])} · Intelligent Real Estate Solutions</p>', unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------
-# DEALER DATABASE  (Streamlit Cloud -> your app -> Settings -> Secrets)
-# Only the app owner can see this page. Copy one [[dealers]] block per paying dealer:
+# SETUP NOTES  (Streamlit Cloud -> your app -> Settings -> Secrets)
 #
 # GROQ_API_KEY = "your-groq-key"
 #
 # [[dealers]]
 # name = "Izaz Property Dealer LMC"
 # phone = "03139873204"
-# dealer_id = "000000"           # required: this dealer's unique ID number (you choose it)
-# valid_until = "2027-12-31"     # optional: access stops after this date (YYYY-MM-DD)
-# active = true                  # set to false to pause a dealer
+# dealer_id = "your-6-digit-id"
+# role = "admin"                 # only for you: shows the Admin tab
+# valid_until = "2027-12-31"
 #
-# Dealers log in with their mobile number + Dealer ID. Save -> changes work within a minute.
+# [[dealers]]
+# name = "Another Dealer"
+# phone = "03001234567"
+# dealer_id = "another-6-digit-id"
+# valid_until = "2027-06-30"
+#
+# Optional, copied from the Admin tab:
+# [settings]  ...   [rates]  ...
+#
+# Master plan image: upload the official plan as assets/lmc_master_plan.jpg in GitHub.
 # ----------------------------------------------------------------------------
