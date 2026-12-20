@@ -24,7 +24,7 @@ import streamlit.components.v1 as components
 # ----------------------------------------------------------------------------
 APP_NAME = "PropCopilot PK"
 APP_TAGLINE = "Agentic AI Real Estate Tax & Deal Assistant"
-APP_VERSION = "v2.2.0"
+APP_VERSION = "v2.3.1"
 VERSION_DATE = "20 Dec 2026"
 OWNER_CONTACT = "Izaz - 0313 9873204"
 
@@ -36,62 +36,31 @@ st.set_page_config(page_title=APP_NAME, page_icon="🏡", layout="wide")
 st.markdown(
     """
     <style>
-    /* One fixed light theme - readable on every device, even if the computer uses dark mode */
-    :root {--green:#0b6e4f; --green-dark:#08553d; --text:#1f2937; --muted:#6b7280; --line:#e5e7eb; --soft:#f4f7f6;}
-    .stApp, .stApp [data-testid="stAppViewContainer"], .stApp header {background:#ffffff !important;}
-    .stApp, .stApp p, .stApp span, .stApp label, .stApp li, .stApp div, .stApp h1, .stApp h2, .stApp h3,
-    .stApp h4, .stApp h5, .stApp td, .stApp th {color: var(--text);}
-    section[data-testid="stSidebar"] {background: var(--soft) !important; border-right:1px solid var(--line);}
-    section[data-testid="stSidebar"] * {color: var(--text) !important;}
-    .stApp input, .stApp textarea, .stApp [data-baseweb="select"] > div, .stApp [data-baseweb="input"] > div {
-        background:#ffffff !important; color: var(--text) !important; border-color:#d1d5db !important;}
-    .stApp [data-baseweb="popover"] li, .stApp [data-baseweb="menu"] * {background:#fff !important; color:var(--text) !important;}
-    .stApp input::placeholder, .stApp textarea::placeholder {color:#9ca3af !important;}
-
-    .topbar {background: var(--green); border-radius:12px; padding:16px 22px; margin-bottom:12px;
-             display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;}
-    .topbar .t1 {color:#fff !important; font-size:1.6rem; font-weight:700; margin:0;}
-    .topbar .t2 {color:#d1fae5 !important; font-size:.92rem; margin:0;}
-    .topbar .who {color:#fff !important; background:rgba(255,255,255,.15); padding:6px 14px; border-radius:8px;
-                  font-weight:600; font-size:.9rem;}
-    .version {background:#fff; color: var(--green) !important; padding:1px 8px; border-radius:6px;
-              font-size:.72rem; font-weight:700; margin-left:8px; vertical-align:middle;}
-
-    .card {background:#fff; border:1px solid var(--line); border-radius:12px; padding:16px 18px;}
-    .price-card {background:#fff; border:1px solid var(--line); border-left:5px solid var(--green);
-                 border-radius:12px; padding:16px 20px;}
-    .price-card .lbl {color: var(--muted) !important; font-size:.85rem;}
-    .price-card .mid {color: var(--text) !important; font-size:1.15rem; font-weight:600; margin-bottom:6px;}
-    .price-card .big {color: var(--green) !important; font-size:1.7rem; font-weight:700;}
-    .pill {display:inline-block; background:#ecfdf5; color: var(--green) !important; border:1px solid #a7f3d0;
-           border-radius:6px; padding:2px 10px; margin:2px; font-size:.8rem; font-weight:600;}
-    .welcome {text-align:center; padding:36px 16px;}
-    .welcome h3 {color: var(--green) !important;}
-    .step {display:inline-block; background: var(--soft); border:1px solid var(--line); border-radius:8px;
-           padding:8px 14px; margin:4px; color: var(--text) !important; font-size:.88rem;}
-    .note, .note * {font-size:.8rem; color: var(--muted) !important;}
-
-    div.stButton > button, div.stDownloadButton > button, a[data-testid="stLinkButton"] {
-        border-radius:8px !important; font-weight:600 !important; cursor:pointer !important;
-        background:#fff !important; color: var(--green) !important; border:1px solid var(--green) !important;}
-    div.stButton > button p, div.stDownloadButton > button p, a[data-testid="stLinkButton"] p {color:inherit !important;}
-    div.stButton > button[kind="primary"], div.stDownloadButton > button[kind="primary"],
-    a[data-testid="stLinkButton"][kind="primary"], div.stFormSubmitButton > button {
-        background: var(--green) !important; color:#fff !important; border-color: var(--green) !important;}
-    div.stButton > button:hover, div.stDownloadButton > button:hover {background:#ecfdf5 !important;}
-    div.stButton > button[kind="primary"]:hover, div.stDownloadButton > button[kind="primary"]:hover {
-        background: var(--green-dark) !important;}
-    div.stFormSubmitButton > button * , div.stButton > button[kind="primary"] *,
-    div.stDownloadButton > button[kind="primary"] *, a[data-testid="stLinkButton"][kind="primary"] * {color:#fff !important;}
-
-    .stTabs [role="tablist"] {border-bottom:1px solid var(--line);}
-    .stTabs button[role="tab"] {cursor:pointer;}
-    .stTabs button[role="tab"] p {color: var(--muted) !important; font-weight:600;}
-    .stTabs button[role="tab"][aria-selected="true"] p {color: var(--green) !important;}
-    [data-testid="stMetric"] {background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 14px;}
-    [data-testid="stMetricValue"], [data-testid="stMetricValue"] * {font-size:1.3rem !important; color: var(--green) !important;
-                                                                     font-weight:700;}
-    [data-testid="stChatMessage"] {background: var(--soft); border-radius:10px;}
+    .main-title {font-size: 2.2rem !important; font-weight: 800; color: #0f5132; margin-bottom: 0; line-height:1.3;}
+    .sub-title {font-size: 1.05rem !important; color: #333; margin-top: 0;}
+    .dealer-badge {background: #0f5132; color: #fff; padding: 8px 16px; border-radius: 10px;
+                   font-weight: 700; display: inline-block; font-size: 1.05rem;}
+    .version {background:#0f5132; color:#fff; padding:2px 8px; border-radius:6px; font-size:.75rem;
+              font-weight:700; margin-left:8px; vertical-align:middle;}
+    .price-box {background: #f1f8f4; border: 2px solid #0f5132; border-radius: 12px; padding: 16px; color: #111;}
+    .price-box .lbl {color:#333; font-size:.92rem;}
+    .price-box .mid {color:#111; font-size:1.2rem; font-weight:700; margin-bottom:6px;}
+    .price-box h2 {color: #0f5132; margin: 0;}
+    .pill {display:inline-block; background:#f1f8f4; color:#0f5132; border:1px solid #0f5132;
+           border-radius:8px; padding:2px 10px; margin:2px; font-size:.8rem; font-weight:600;}
+    .welcome {text-align:center; padding:30px 16px;}
+    .welcome h3 {color:#0f5132;}
+    .step {display:inline-block; background:#f1f8f4; color:#0f5132; border:1px dashed #0f5132;
+           border-radius:8px; padding:6px 12px; margin:4px; font-size:.88rem; font-weight:600;}
+    .card {background:#f1f8f4; color:#111; border:1px solid #cfe3d8; border-radius:12px; padding:14px 16px;}
+    .card h4 {color:#0f5132; margin-top:0;}
+    .note {font-size: 0.85rem; color: #555;}
+    @media (prefers-color-scheme: dark) {
+        .main-title {color: #4ade80;}
+        .sub-title {color: #e5e7eb;}
+        .note {color: #b0b0b0;}
+        .welcome h3 {color: #4ade80;}
+    }
     </style>
     """,
     unsafe_allow_html=True,
@@ -637,10 +606,14 @@ def smart_fill():
 # MODE: DEALER (login) or BUYER (?mode=buyer&dealer=03XXXXXXXXX)
 # ----------------------------------------------------------------------------
 def hero(right_html=""):
-    st.markdown(
-        f"""<div class="topbar"><div><p class="t1">🏡 {html.escape(APP_NAME)}<span class="version">{APP_VERSION}</span></p>
-        <p class="t2">{html.escape(APP_TAGLINE)}</p></div><div>{right_html}</div></div>""",
-        unsafe_allow_html=True)
+    h1, h2 = st.columns([3, 2])
+    with h1:
+        st.markdown(f'<div class="main-title">🏡 {html.escape(APP_NAME)}<span class="version">{APP_VERSION}</span></div>',
+                    unsafe_allow_html=True)
+        st.markdown(f'<p class="sub-title">{html.escape(APP_TAGLINE)}</p>', unsafe_allow_html=True)
+    with h2:
+        if right_html:
+            st.markdown(f'<div style="text-align:right;margin-top:14px">{right_html}</div>', unsafe_allow_html=True)
 
 
 params = st.query_params
@@ -656,7 +629,7 @@ if buyer_mode:
     active = d
 else:
     if st.session_state.dealer is None:
-        hero('<span class="who">🔐 Dealer Login</span>')
+        hero('<span class="dealer-badge">🔐 Dealer Login</span>')
         c1, c2 = st.columns([1, 1.3])
         with c1:
             with st.form("login"):
@@ -682,7 +655,7 @@ else:
                     st.rerun()
         with c2:
             st.markdown(
-                """<div class="card"><h4 style="margin-top:0">Why dealers use it</h4>
+                """<div class="card"><h4>Why dealers use it</h4>
                 <span class="pill">⚡ Quote in 30 seconds</span><span class="pill">🧾 FBR 236K / 236C</span>
                 <span class="pill">💳 Installment plans</span><span class="pill">🤖 AI assistant (Urdu/English)</span>
                 <span class="pill">📄 PDF quotes</span><span class="pill">💬 WhatsApp sharing</span>
@@ -699,7 +672,7 @@ is_admin = (not buyer_mode) and active.get("admin", False)
 # HEADER
 # ----------------------------------------------------------------------------
 role = "Buyer view" if buyer_mode else ("Admin" if is_admin else "Dealer")
-hero(f'<span class="who">👤 {html.escape(active["name"])} · {role}</span>')
+hero(f'<span class="dealer-badge">👤 {html.escape(active["name"])} · {role}</span>')
 if not buyer_mode:
     hc1, hc2 = st.columns([5, 1])
     with hc1:
@@ -814,12 +787,11 @@ with tabs[0]:
                         f'<span class="pill">{q["electricity"]}</span><span class="pill">{q["payment"]}</span>',
                         unsafe_allow_html=True)
             st.markdown(
-                f"""<div class="price-card" style="margin-top:12px">
+                f"""<div class="price-box" style="margin-top:12px">
                 <div class="lbl">Official price (set by admin)</div><div class="mid">{pkr(q['official_deal'])}</div>
-                <div class="lbl" style="margin-top:8px">Dealer's offer ({q['margin']*100:+.1f}%)</div>
-                <div class="mid">{pkr(q['deal_price'])}</div>
-                <div class="lbl" style="margin-top:10px">Total cost to buyer incl. taxes & fees</div>
-                <div class="big">{pkr(q['buyer_total'])}</div></div>""", unsafe_allow_html=True)
+                <div class="lbl">Dealer's offer ({q['margin']*100:+.1f}%)</div><div class="mid">{pkr(q['deal_price'])}</div>
+                <div class="lbl" style="margin-top:6px">Total cost to buyer incl. taxes & fees</div>
+                <h2>{pkr(q['buyer_total'])}</h2></div>""", unsafe_allow_html=True)
             if q["plan"]:
                 p = q["plan"]
                 st.write("")
@@ -885,7 +857,7 @@ with tabs[1]:
         else:
             st.dataframe(show.style.format({c: "{:,.0f}" for c in show.columns if c not in ("Block", "Sector")}),
                          width="stretch", hide_index=True)
-            st.bar_chart(show.set_index("Block")["Cash price"], color="#12946b")
+            st.bar_chart(show.set_index("Block")["Cash price"], color="#0f5132")
 
 # --- AI CHAT -------------------------------------------------------------------
 with tabs[2]:
