@@ -160,10 +160,56 @@ def get_secret(path, default=None):
         return default
 
 
+OWNER_CONTACT = "Izaz - 0313 9873204"  # shown to dealers whose access is missing or expired
+
+
+def norm_phone(number) -> str:
+    """Turn any Pakistani number format into 03XXXXXXXXX (e.g. +92 313-987 3204 -> 03139873204)."""
+    digits = "".join(ch for ch in str(number) if ch.isdigit())
+    if digits.startswith("0092"):
+        digits = digits[4:]
+    elif digits.startswith("92") and len(digits) == 12:
+        digits = digits[2:]
+    if len(digits) == 10 and digits.startswith("3"):
+        digits = "0" + digits
+    return digits
+
+
 def load_dealers() -> dict:
-    dealers = get_secret(["dealers"], {}) or {}
-    # usernames are not case-sensitive and ignore extra spaces
-    return {str(k).strip().lower(): dict(v) for k, v in dealers.items()}
+    """Dealer database = the [[dealers]] list in Streamlit Secrets (only the app owner can see it)."""
+    raw = get_secret(["dealers"], []) or []
+    if isinstance(raw, dict):  # also accept the older [dealers.xxx] format
+        raw = list(raw.values())
+    dealers = {}
+    for rec in raw:
+        rec = dict(rec)
+        phone = norm_phone(rec.get("phone", ""))
+        if not phone:
+            continue
+        until = str(rec.get("valid_until", "")).strip()
+        dealers[phone] = {
+            "id": phone,
+            "name": str(rec.get("name", "Dealer")).strip(),
+            "whatsapp": "92" + phone[1:] if phone.startswith("0") else phone,
+            # unique Dealer ID number (older "code" field also accepted)
+            "code": str(rec.get("dealer_id", rec.get("code", ""))).strip(),
+            "valid_until": until,
+            "active": rec.get("active", True) not in (False, "no", "No", "false"),
+        }
+    return dealers
+
+
+def access_problem(dealer: dict):
+    """Returns a message if the dealer may not use the app, else None."""
+    if not dealer["active"]:
+        return "Your access is paused."
+    if dealer["valid_until"]:
+        try:
+            if dt.date.today() > dt.date.fromisoformat(dealer["valid_until"]):
+                return f"Your subscription ended on {dealer['valid_until']}."
+        except ValueError:
+            pass
+    return None
 
 
 def k236_rate(value: float, filer: bool) -> float:
@@ -319,22 +365,52 @@ def wa_link(number: str, text: str) -> str:
 
 
 # ----------------------------------------------------------------------------
-# MODE: DEALER (login) or BUYER (shared link: ?mode=buyer&dealer=izaz)
+# MODE: DEALER (login by registered number) or BUYER (shared link: ?mode=buyer&dealer=03XXXXXXXXX)
 # ----------------------------------------------------------------------------
 params = st.query_params
 dealers = load_dealers()
 buyer_mode = params.get("mode", "") == "buyer"
-link_dealer_id = params.get("dealer", "")
+link_dealer_id = norm_phone(params.get("dealer", ""))
 
-# No password: the app opens straight in dealer view with the dealer's name.
-DEFAULT_DEALER = {"id": "izaz", "name": "Izaz Property Dealer LMC", "whatsapp": "923139873204"}
 
-d = dealers.get(link_dealer_id or DEFAULT_DEALER["id"], {})
-active_dealer = {
-    "id": link_dealer_id or DEFAULT_DEALER["id"],
-    "name": d.get("name", DEFAULT_DEALER["name"]),
-    "whatsapp": d.get("whatsapp", DEFAULT_DEALER["whatsapp"]),
-}
+def title_block(subtitle: str):
+    st.markdown('<p class="main-title">🏡 PropCopilot PK</p>', unsafe_allow_html=True)
+    st.markdown(f'<p class="sub-title">{subtitle}</p>', unsafe_allow_html=True)
+
+
+if buyer_mode:
+    # Buyer link works only while that dealer's subscription is active
+    d = dealers.get(link_dealer_id)
+    if not d or access_problem(d):
+        title_block("Agentic AI Real Estate Tax & Deal Assistant")
+        st.error("This buyer link is not active. Please contact your property dealer.")
+        st.stop()
+    active_dealer = d
+else:
+    if st.session_state.dealer is None:
+        title_block("Agentic AI Real Estate Tax & Deal Assistant — Dealer Login")
+        col, _ = st.columns([1, 2])
+        with col:
+            with st.form("login"):
+                phone_in = st.text_input("Your registered mobile number", placeholder="03XX XXXXXXX")
+                code_in = st.text_input("Dealer ID number", type="password")
+                ok = st.form_submit_button("Login", width="stretch")
+            if ok:
+                d = dealers.get(norm_phone(phone_in))
+                if not d:
+                    st.error(f"This number is not registered. To buy access, contact {OWNER_CONTACT}.")
+                elif not d["code"]:
+                    st.error(f"Your Dealer ID is not set up yet. Contact {OWNER_CONTACT}.")
+                elif code_in.strip() != d["code"]:
+                    st.error("Mobile number and Dealer ID do not match.")
+                elif access_problem(d):
+                    st.error(f"{access_problem(d)} To renew, contact {OWNER_CONTACT}.")
+                else:
+                    st.session_state.dealer = d
+                    st.rerun()
+            st.caption("Are you a buyer? Ask your dealer for the buyer link.")
+        st.stop()
+    active_dealer = st.session_state.dealer
 
 # ----------------------------------------------------------------------------
 # HEADER
@@ -348,6 +424,12 @@ with h2:
                 f'{html.escape(active_dealer["name"])}</span></div>', unsafe_allow_html=True)
     if buyer_mode:
         st.markdown('<div style="text-align:right" class="note">Buyer view</div>', unsafe_allow_html=True)
+    else:
+        info = f"Access valid until {active_dealer['valid_until']}" if active_dealer["valid_until"] else ""
+        st.markdown(f'<div style="text-align:right" class="note">{info}</div>', unsafe_allow_html=True)
+        if st.button("Logout", key="logout"):
+            st.session_state.dealer = None
+            st.rerun()
 
 # ----------------------------------------------------------------------------
 # SIDEBAR: PROPERTY INPUTS
@@ -659,9 +741,17 @@ st.markdown(f'<p class="note" style="text-align:center">© 2026 PropCopilot PK �
             unsafe_allow_html=True)
 
 # ----------------------------------------------------------------------------
-# NOTES
-# - No login: change the dealer's name / WhatsApp in DEFAULT_DEALER above.
-# - Buyer link: add  ?mode=buyer  to the end of your app address.
-# - Optional full AI answers: in Streamlit Cloud -> Settings -> Secrets add
-#   GROQ_API_KEY = "your-groq-key"
+# DEALER DATABASE  (Streamlit Cloud -> your app -> Settings -> Secrets)
+# Only the app owner can see this page. Copy one [[dealers]] block per paying dealer:
+#
+# GROQ_API_KEY = "your-groq-key"
+#
+# [[dealers]]
+# name = "Izaz Property Dealer LMC"
+# phone = "03139873204"
+# dealer_id = "000000"           # required: this dealer's unique ID number (you choose it)
+# valid_until = "2027-12-31"     # optional: access stops after this date (YYYY-MM-DD)
+# active = true                  # set to false to pause a dealer
+#
+# Dealers log in with their mobile number + Dealer ID. Save -> changes work within a minute.
 # ----------------------------------------------------------------------------
